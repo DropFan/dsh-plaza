@@ -41,7 +41,7 @@ DSH Plaza 已完成浏览、详情和官方安装核心链路；完整安装异�
 
 ## 开发
 
-当前要求 DSH `>=0.2.2-rc.1 <0.3.0`，并依赖官方实验 Plugin Market Bundle 提供唯一的 `pluginMarket` Host Service。
+当前要求 DSH `>=0.2.2-rc.1 <0.3.0 || >=0.3.0-rc.1 <0.4.0`，并依赖官方实验 Plugin Market Bundle 提供唯一的 `pluginMarket` Host Service。源码和构建契约已在 DSH `0.3.0-rc.1` 复核。
 
 ```sh
 pnpm install
@@ -52,4 +52,4 @@ pnpm check
 
 ## 开发状态
 
-当前版本为 `0.3.0`，尚未发布，也尚未承诺稳定 API。代码已在真实 DSH Desktop Profile 中验证，并以 4000 条索引自动测试覆盖全分页读取；后续重点是浏览器性能基线、更多官方安装异常场景和并行试用。
+当前版本为 `0.3.0`，尚未发布，也尚未承诺稳定 API。代码已在真实 DSH Desktop Profile 中验证，并以 4000 条索引自动测试覆盖全分页读取；控制器纯逻辑在 4000 条规模下低于 1 ms，后续重点是已认证真实浏览器的渲染/滚动基线、更多官方安装异常场景和并行试用。

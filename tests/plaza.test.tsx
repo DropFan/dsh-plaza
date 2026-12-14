@@ -24,6 +24,7 @@ function context(listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [] }
 }
 
 const t = (key: string, params?: Record<string, string | number>) => params?.count === undefined ? key : `${key}:${params.count}`
+const pageProps = { page: undefined, openPage: vi.fn(), closePage: vi.fn() }
 
 function marketResult() {
   const version = (value: string, update = false) => ({
@@ -49,7 +50,7 @@ describe('Plaza lifecycle', () => {
     const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
     const install = vi.fn()
     const update = vi.fn()
-    render(<Plaza ctx={ctx as never} controller={controller} t={t as never} install={install} update={update} openPackage={vi.fn()} />)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={install} update={update} openPackage={vi.fn()} />)
 
     await screen.findByLabelText('details: plugin')
     const toggle = screen.getByRole('button', { name: 'filters:0' })
@@ -66,7 +67,7 @@ describe('Plaza lifecycle', () => {
   it('survives React StrictMode effect replay and shows empty-source state', async () => {
     const { ctx, listIndexes } = context()
     const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn() } } as never)
-    render(<StrictMode><Plaza ctx={ctx as never} controller={controller} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} /></StrictMode>)
+    render(<StrictMode><Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} /></StrictMode>)
     await act(async () => {})
     expect(listIndexes).toHaveBeenCalled()
     expect(screen.getByText('empty')).toBeInTheDocument()

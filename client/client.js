@@ -17496,7 +17496,7 @@ function isUint8Array(value) {
 }
 
 //#endregion
-//#region node_modules/.pnpm/react-markdown@10.1.0_@types+react@18.3.31_react@18.3.1/node_modules/react-markdown/lib/index.js
+//#region node_modules/.pnpm/react-markdown@10.1.0_@types+react@19.3.3_react@19.3.1/node_modules/react-markdown/lib/index.js
 /** @type {PluggableList} */
 const emptyPlugins = [];
 /** @type {Readonly<RemarkRehypeOptions>} */

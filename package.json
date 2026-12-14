@@ -29,7 +29,7 @@
     "locale/*.json"
   ],
   "engines": {
-    "dsh": ">=0.2.2-rc.1 <0.3.0"
+    "dsh": ">=0.2.2-rc.1 <0.3.0 || >=0.3.0-rc.1 <0.4.0"
   },
   "dsh": {
     "bundle": {
@@ -56,27 +56,29 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/dsh-api-remotes": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-client-locale": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-package-manifest": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-plugin-market": "0.2.2-rc.2",
-    "@deepseek-ai/dsh-plugin-market-index": "0.2.2-rc.2",
+    "@deepseek-ai/dsh-api-remotes": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-locale": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-package-manifest": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-plugin-market": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-plugin-market-index": "0.3.0-rc.1",
     "@testing-library/jest-dom": "^6.9.0",
     "@testing-library/react": "^16.3.0",
     "@types/node": "^24.0.0",
-    "@types/react": "^18.3.0",
-    "@types/react-dom": "^18.3.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/semver": "^7.7.1",
     "jsdom": "^27.0.0",
     "lightningcss": "^1.30.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",
     "rehype-raw": "^7.0.0",
     "rehype-sanitize": "^6.0.0",
     "remark-gfm": "^4.0.1",
+    "semver": "^7.7.3",
     "tsdown": "^0.15.0",
     "typescript": "^5.9.0",
     "vitest": "^4.0.0"
