@@ -1,9 +1,19 @@
 import React, { type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import ReactMarkdown, { type Components, type UrlTransform } from 'react-markdown'
+import { FenceCodeBlock, type MarkdownCodeLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import rehypeRaw from 'rehype-raw'
+import rehypeKatex from 'rehype-katex'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
 import { EMOJI_SHORTCODES } from './emoji.js'
+import { MermaidBlock, type MermaidLabels } from './MermaidBlock.js'
+
+const DEFAULT_CODE_LABELS: MarkdownCodeLabels = { copyLabel: 'Copy code', copiedLabel: 'Copied' }
+const DEFAULT_MERMAID_LABELS: MermaidLabels = {
+  loading: 'Rendering diagram…',
+  error: 'Could not render the Mermaid diagram; showing its source.',
+}
 
 export function safeExternal(value: string): string | undefined {
   try {
@@ -327,10 +337,12 @@ function markdownLink(props: ComponentPropsWithoutRef<'a'> & { readonly children
   )
 }
 
-export function Markdown({ source, resolveImage, resolveLink }: {
+export function Markdown({ source, resolveImage, resolveLink, codeLabels = DEFAULT_CODE_LABELS, mermaidLabels = DEFAULT_MERMAID_LABELS }: {
   readonly source: string
   readonly resolveImage: (path: string) => string | undefined
   readonly resolveLink?: ((path: string) => string | undefined) | undefined
+  readonly codeLabels?: MarkdownCodeLabels | undefined
+  readonly mermaidLabels?: MermaidLabels | undefined
 }) {
   const transformUrl: UrlTransform = (url, key, node) => {
     if (node.tagName === 'img' && key === 'src') {
@@ -350,6 +362,19 @@ export function Markdown({ source, resolveImage, resolveLink }: {
   }
   const components: Components = {
     a: ({ node: _node, ...props }) => markdownLink(props),
+    pre: ({ node, children }) => {
+      const first = node?.children[0]
+      return first?.type === 'element' && first.tagName === 'code' ? <>{children}</> : <pre>{children}</pre>
+    },
+    code: ({ node: _node, className, children, ...props }) => {
+      const language = /(?:^|\s)language-([^\s]+)/u.exec(className ?? '')?.[1]?.toLowerCase()
+      const text = String(children)
+      if (language === undefined && !text.endsWith('\n')) return <code className={className} {...props}>{children}</code>
+      const code = text.endsWith('\n') ? text.slice(0, -1) : text
+      return language === 'mermaid'
+        ? <MermaidBlock code={code} labels={mermaidLabels} codeLabels={codeLabels} />
+        : <FenceCodeBlock lang={language} code={code} streaming={false} labels={codeLabels} />
+    },
     img: ({ node: _node, ...props }) => props.src
       ? (
           <img
@@ -370,8 +395,8 @@ export function Markdown({ source, resolveImage, resolveLink }: {
   return (
     <div className="plaza-markdown">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkGithubEmoji]}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, schema], rehypeGithubAlerts, rehypeReadmeAnchors]}
+        remarkPlugins={[remarkGfm, remarkMath, remarkGithubEmoji]}
+        rehypePlugins={[rehypeRaw, [rehypeSanitize, schema], rehypeKatex, rehypeGithubAlerts, rehypeReadmeAnchors]}
         components={components}
         urlTransform={transformUrl}
       >

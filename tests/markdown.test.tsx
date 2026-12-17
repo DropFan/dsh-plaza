@@ -1,5 +1,5 @@
 import React from 'react'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Markdown } from '../src/client/Markdown.js'
 
@@ -12,7 +12,10 @@ function renderMarkdown(
 }
 
 describe('Markdown', () => {
-  afterEach(cleanup)
+  afterEach(() => {
+    cleanup()
+    delete (globalThis as typeof globalThis & { mermaid?: unknown }).mermaid
+  })
 
   it('renders core Markdown structures', () => {
     const { container } = renderMarkdown('# Title\n\n> Quote\n\n1. one\n2. two\n\n**strong** and *emphasis* and `code`\n\n```ts\nconst n = 1\n```')
@@ -271,5 +274,49 @@ describe('Markdown', () => {
     const anchors = container.querySelectorAll('a.plaza-heading-anchor')
     expect(anchors).toHaveLength(2)
     expect(anchors[1]).toHaveAttribute('href', '#plaza-md-中文标题')
+  })
+
+  it('renders inline and block math through KaTeX', () => {
+    const { container } = renderMarkdown('Inline $E = mc^2$ math.\n\n$$\n\\int_0^1 x^2 dx\n$$')
+    expect(container.querySelector('.katex')).not.toBeNull()
+    expect(container.querySelector('.katex-display')).not.toBeNull()
+    expect(container.querySelector('.katex-mathml annotation')).toHaveTextContent('E = mc^2')
+    expect(container.querySelector('code.language-math')).toBeNull()
+  })
+
+  it('runs syntax-highlighted fenced code through the DSH code block and keeps labels', () => {
+    const { container } = render(
+      <Markdown
+        source={'```ts\nconst n = 1\n```\n\n`inline`'}
+        resolveImage={() => undefined}
+        codeLabels={{ copyLabel: '复制代码', copiedLabel: '已复制' }}
+      />,
+    )
+    expect(container.querySelector('.md-code-block')).toHaveAttribute('data-copy-label', '复制代码')
+    expect(container.querySelector('code.language-ts')).toHaveTextContent('const n = 1')
+    expect(container.querySelectorAll('code')).toHaveLength(2)
+  })
+
+  it('renders Mermaid fences as SVG and shows a fallback on render errors', async () => {
+    const initialize = vi.fn()
+    const render = vi.fn(async (_id: string, code: string) => ({
+      svg: `<svg data-diagram="mermaid"><text>${code === 'graph TD\nA-->B' ? 'A to B' : 'broken'}</text></svg>`,
+    }))
+    Object.assign(globalThis, { mermaid: { initialize, render } })
+    const { container } = renderMarkdown('```mermaid\ngraph TD\nA-->B\n```')
+    await waitFor(() => expect(container.querySelector('.plaza-mermaid svg')).not.toBeNull())
+    expect(container.querySelector('.plaza-mermaid')).toHaveTextContent('A to B')
+    expect(initialize).toHaveBeenCalledWith(expect.objectContaining({
+      startOnLoad: false,
+      securityLevel: 'strict',
+    }))
+    expect(render).toHaveBeenCalledWith(expect.stringContaining('plaza-mermaid-'), 'graph TD\nA-->B')
+
+    cleanup()
+    render.mockRejectedValueOnce(new Error('bad diagram'))
+    const failed = renderMarkdown('```mermaid\ngraph TD\nA-->B\n```')
+    await waitFor(() => expect(failed.container.querySelector('.plaza-mermaid-error')).not.toBeNull())
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not render the Mermaid diagram')
+    expect(failed.container.querySelector('.md-code-block code')).toHaveTextContent('graph TD')
   })
 })

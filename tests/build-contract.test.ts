@@ -22,7 +22,14 @@ describe('client artifact contract', () => {
   it('keeps the full Markdown client bundle within its reviewed budget', async () => {
     const path = resolve('client/client.js')
     const bytes = await readFile(path)
-    expect((await stat(path)).size).toBeLessThan(1_100_000)
-    expect(gzipSync(bytes).byteLength).toBeLessThan(240_000)
+    // KaTeX is bundled for local math rendering; Mermaid is loaded lazily as a separate asset.
+    expect((await stat(path)).size).toBeLessThan(1_700_000)
+    expect(gzipSync(bytes).byteLength).toBeLessThan(380_000)
+  })
+
+  it('ships the Mermaid runtime as a separate lazy-loaded asset', async () => {
+    const artifact = await readFile(resolve('client/client.js'), 'utf8')
+    expect(artifact).toContain('api/plaza/mermaid.js')
+    expect((await stat(resolve('client/mermaid.min.js'))).size).toBeGreaterThan(1_000_000)
   })
 })
