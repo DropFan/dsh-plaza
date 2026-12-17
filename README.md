@@ -30,7 +30,7 @@ DSH Plaza 已完成浏览、详情和官方安装核心链路；完整安装异�
 - 管理可配置的 Format 1 索引源。
 - 支持搜索、分类、标签、组合筛选、索引排序和分页。
 - 提供等高规则网格与紧凑列表，并按来源恢复查询、已加载数量和滚动位置。
-- 在应用内以 GitHub 风格渲染 GFM Markdown（含标题悬停锚点、表格、任务列表、脚注、代码块、单波浪删除线、`mark`、GitHub alerts 和 emoji shortcode）、经过白名单净化的常见 README HTML，以及远程和包内图片（含 picture 暗色图与 img srcset）；相对链接会解析到对应仓库页面。
+- 在应用内以 GitHub 风格渲染 GFM Markdown（含标题悬停锚点、表格、任务列表、脚注、语法高亮代码块、单波浪删除线、`mark`、GitHub alerts 和 emoji shortcode）、KaTeX 数学公式与按需加载的 Mermaid 图表、经过白名单净化的常见 README HTML，以及远程和包内图片（含 picture 暗色图与 img srcset）；相对链接会解析到对应仓库页面。
 - 当官方详情来源提供多种语言的 README（支持 `README.zh-CN.md`、`README_JA.md`、`README.es.md` 等常见命名）时，可在详情页原地切换语言。
 - 展示推荐版本、已安装版本、完整版本列表、精确安装来源、DSH 兼容要求、安装状态和详情文档来源。
 - 支持兼容性与安装状态的客户端筛选；启用时自动读取服务端查询的全部分页，避免遗漏后续页中的匹配插件。
