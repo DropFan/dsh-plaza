@@ -14,6 +14,8 @@ import plazaCss from './plaza.css?inline'
 import { PLAZA_VERSION } from './version.js'
 import { canonicalIndexUrl, sourceAlreadyExists } from './sources.js'
 import { installTargetLabel, presentedVersion, requestInstall, requestUpdate, sourceLabel, versionInstallable, type MarketVersion } from './install.js'
+import { readmeLinkResolver } from './links.js'
+import { readmeLanguageLabel, type ReadmeLanguage, type ReadmeVariant } from '../shared/readme.js'
 
 interface PlazaProps extends PluginTabProps {
   readonly ctx: ClientContext
@@ -103,9 +105,42 @@ function Card({ entry, onOpen, onInstall, onOpenInstalled, ctx, t, language, lab
   </article>
 }
 
+type FoundDetail = Extract<PluginDetail, { status: 'found' }>
+
+interface ReadmeState {
+  readonly doc: FoundDetail
+  readonly variants: readonly ReadmeVariant[]
+  readonly selected: ReadmeLanguage | null
+}
+
+const README_TIMEOUT_MS = 12_000
+
+function readmeVariants(value: unknown): readonly ReadmeVariant[] | undefined {
+  if (typeof value !== 'object' || value === null || !('variants' in value) || !Array.isArray(value.variants)) return undefined
+  const items: unknown[] = value.variants
+  if (items.length < 2) return undefined
+  const variants: ReadmeVariant[] = []
+  for (const item of items) {
+    if (typeof item !== 'object' || item === null) return undefined
+    const { language, origin, path, markdown, document } = item as Record<string, unknown>
+    if (typeof language !== 'string' || language === '' || (origin !== 'readme' && origin !== 'repository')
+      || typeof path !== 'string' || typeof markdown !== 'string' || typeof document !== 'string') return undefined
+    variants.push({ language, origin, path, markdown, document })
+  }
+  return new Set(variants.map(variant => variant.language)).size === variants.length ? variants : undefined
+}
+
 function detailImage(document: string, path: string): string | undefined {
+  return imageUrl('api/plugin-market/detail-file', document, path)
+}
+
+function readmeImage(document: string, path: string): string | undefined {
+  return imageUrl('api/plaza/readme-file', document, path)
+}
+
+function imageUrl(endpoint: string, document: string, path: string): string | undefined {
   if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/iu.test(path)) return undefined
-  return new URL(`api/plugin-market/detail-file?document=${encodeURIComponent(document)}&path=${encodeURIComponent(path)}`, documentBase()).href
+  return new URL(`${endpoint}?document=${encodeURIComponent(document)}&path=${encodeURIComponent(path)}`, documentBase()).href
 }
 
 function documentBase(): string { return typeof document === 'undefined' ? 'http://localhost/' : document.baseURI }
@@ -130,11 +165,13 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
   const selectedRef = useRef<MarketEntry | null>(null)
   const [detail, setDetail] = useState<DetailState | null>(null)
   const [detailRequest, setDetailRequest] = useState(0)
+  const [readme, setReadme] = useState<ReadmeState | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const scrollPosition = useRef(0)
   const returnFocus = useRef<HTMLElement | null>(null)
   const restoringScroll = useRef(false)
   const language = localeSnapshot.active
+  const detailDoc = detail?.status === 'ready' && detail.detail.status === 'found' ? detail.detail : undefined
   const result = state.listing?.value ?? null
   const status = state.listing?.status ?? (state.indexesStatus === 'error' ? 'error' : state.indexesStatus === 'ready' ? 'empty' : 'loading')
 
@@ -196,6 +233,26 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     const entry = selectedRef.current
     if (entry !== null) void readDetail(entry)
   }, [language])
+  useEffect(() => {
+    if (selected === null || detailDoc === undefined || detailDoc.origin === 'locale') {
+      setReadme(null)
+      return
+    }
+    setReadme(null)
+    const abort = new AbortController()
+    const timer = window.setTimeout(() => abort.abort(), README_TIMEOUT_MS)
+    const url = new URL('api/plaza/readme', documentBase())
+    url.searchParams.set('index', sourceRef.current)
+    url.searchParams.set('name', selected.name)
+    url.searchParams.set('version', presentedVersion(selected).version)
+    url.searchParams.set('origin', detailDoc.origin)
+    void fetch(url, { signal: abort.signal }).then(async response => {
+      if (!response.ok) return
+      const variants = readmeVariants(await response.json() as unknown)
+      if (variants !== undefined && !abort.signal.aborted) setReadme({ doc: detailDoc, variants, selected: null })
+    }).catch(() => {})
+    return () => { window.clearTimeout(timer); abort.abort() }
+  }, [detailDoc, selected, source, language])
   useEffect(() => {
     if (detail?.status !== 'loading') return
     const request = detailRequest
@@ -279,7 +336,20 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
 
   if (selected !== null) {
     const version = presentedVersion(selected)
-    const doc = detail?.status === 'ready' && detail.detail.status === 'found' ? detail.detail : undefined
+    const doc = detailDoc
+    const activeReadme = doc !== undefined && readme?.doc === doc ? readme : null
+    const selectedVariant = activeReadme?.selected == null
+      ? undefined : activeReadme.variants.find(variant => variant.language === activeReadme.selected)
+    const matchedLanguage = doc === undefined ? undefined : activeReadme?.variants.find(variant => variant.markdown === doc.markdown)?.language
+    const readmeLanguage = activeReadme?.selected ?? matchedLanguage
+    const shown = selectedVariant ?? doc
+    const resolveLink = shown === undefined || shown.origin === 'locale'
+      ? undefined : readmeLinkResolver(selected, version, shown.origin)
+    const chooseReadme = (next: ReadmeLanguage) => {
+      if (doc === undefined || activeReadme === null) return
+      const variant = activeReadme.variants.find(item => item.language === next)
+      if (variant !== undefined) setReadme({ ...activeReadme, selected: variant.markdown === doc.markdown ? null : next })
+    }
     return <section className="plaza-detail" aria-labelledby="plaza-detail-title">
       <button type="button" className="plaza-back" autoFocus onClick={closeDetail}>← {t('back')}</button>
       <header><PluginIcon entry={selected} /><div className="plaza-detail-heading"><h2 id="plaza-detail-title">{resolve(ctx, selected.title, selected.name)}</h2><p>{selected.name} · {version.version}</p></div>{selected.installation.status === 'not-installed'
@@ -294,7 +364,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
         <div><dt>{t('compatibility')}</dt><dd>{compatibilityText(version, t)}</dd></div>
         <div><dt>{t('publishDate')}</dt><dd>{formatDate(version.publishTimestamp, language)}</dd></div>
       </dl>
-      <div className="plaza-detail-body">{detail?.status === 'loading' || detail === null ? t('detailLoading') : detail.status === 'error' ? <><p>{t(detail.failure === 'timeout' ? 'detailTimeout' : 'detailError')}</p><button onClick={() => void readDetail(selected)}>{t('retry')}</button></> : doc === undefined ? t('noDetail') : <><p className="plaza-detail-origin">{t('detailOrigin', { origin: detailOriginText(doc.origin, t) })}</p><Markdown source={doc.markdown} resolveImage={path => detailImage(doc.document, path)} /></>}</div>
+      <div className="plaza-detail-body">{detail?.status === 'loading' || detail === null ? t('detailLoading') : detail.status === 'error' ? <><p>{t(detail.failure === 'timeout' ? 'detailTimeout' : 'detailError')}</p><button onClick={() => void readDetail(selected)}>{t('retry')}</button></> : shown === undefined ? t('noDetail') : <><div className="plaza-detail-origin-row"><p className="plaza-detail-origin">{t('detailOrigin', { origin: detailOriginText(shown.origin, t) })}</p>{activeReadme !== null && <div className="plaza-readme-switch" role="group" aria-label={t('readmeLanguage')}>{activeReadme.variants.map(item => <button key={item.language} type="button" aria-pressed={readmeLanguage === item.language} title={item.language} onClick={() => chooseReadme(item.language)}>{readmeLanguageLabel(item.language)}</button>)}</div>}</div><Markdown source={shown.markdown} resolveLink={resolveLink} resolveImage={path => selectedVariant === undefined ? detailImage(shown.document, path) : readmeImage(shown.document, path)} /></>}</div>
       <section className="plaza-versions" aria-labelledby="plaza-versions-title">
         <h3 id="plaza-versions-title">{t('versions')}</h3>
         <ul>{selected.versions.map(item => {

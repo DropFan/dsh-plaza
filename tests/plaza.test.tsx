@@ -1,6 +1,6 @@
 import React, { StrictMode } from 'react'
-import { act, fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Plaza } from '../src/client/Plaza.js'
 import { PlazaController } from '../src/client/controller.js'
 
@@ -23,8 +23,18 @@ function context(listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [] }
   }
 }
 
-const t = (key: string, params?: Record<string, string | number>) => params?.count === undefined ? key : `${key}:${params.count}`
+const t = (key: string, params?: Record<string, string | number>) =>
+  params?.count !== undefined ? `${key}:${params.count}` : key === 'detailOrigin' ? `${key}:${params?.origin}` : key
 const pageProps = { page: undefined, openPage: vi.fn(), closePage: vi.fn() }
+
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn(), writable: true })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 function marketResult() {
   const version = (value: string, update = false) => ({
@@ -39,6 +49,20 @@ function marketResult() {
       metadata: { keywords: [], labels: [], sortKeys: {} }, installation: { status: 'update-available', installedVersion: '1.0.0' },
     }],
   }
+}
+
+async function openDetail(detail: unknown, readme: unknown = { variants: [] }) {
+  const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url: 'https://example.test/index.json', title: 'Test' }] })
+  const { ctx } = context(listIndexes)
+  ctx.remote.pluginMarket.search.mockResolvedValue({ ok: true, value: marketResult() })
+  ctx.remote.pluginMarket.readEntryDetail.mockResolvedValue({ ok: true, value: detail })
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => readme })
+  vi.stubGlobal('fetch', fetchMock)
+  const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
+  render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+  await screen.findByLabelText('details: plugin')
+  fireEvent.click(screen.getByLabelText('details: plugin'))
+  return { ctx, fetchMock, controller }
 }
 
 describe('Plaza lifecycle', () => {
@@ -72,5 +96,90 @@ describe('Plaza lifecycle', () => {
     expect(listIndexes).toHaveBeenCalled()
     expect(screen.getByText('empty')).toBeInTheDocument()
     expect(controller.getSnapshot().indexesStatus).toBe('ready')
+  })
+
+  it('switches between the official README and another language without refetching', async () => {
+    const official = '# Plugin\n\nEnglish README body.\n\n![English](images/en.png)'
+    const english = '# Plugin\n\nEnglish README body.\n\n![English](images/en.png)'
+    const chinese = '# 中文说明\n\n这是中文 README 正文。\n\n![中文](images/zh.png)'
+    const { ctx, fetchMock } = await openDetail(
+      { status: 'found', origin: 'readme', markdown: official, document: 'doc-official' },
+      { variants: [
+        { language: 'zh', origin: 'repository', path: 'README.zh-CN.md', markdown: chinese, document: 'doc-zh' },
+        { language: 'en', origin: 'readme', path: 'README.md', markdown: english, document: 'doc-en' },
+      ] },
+    )
+
+    const group = await screen.findByRole('group', { name: 'readmeLanguage' })
+    expect(group).toBeInTheDocument()
+    const zhButton = screen.getByRole('button', { name: '中文' })
+    const enButton = screen.getByRole('button', { name: 'English' })
+    expect(zhButton).toHaveAttribute('aria-pressed', 'false')
+    expect(enButton).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('detailOrigin:detailOriginReadme')).toBeInTheDocument()
+    expect(screen.getByAltText('English').getAttribute('src')).toContain('api/plugin-market/detail-file?document=doc-official&path=images%2Fen.png')
+
+    fireEvent.click(zhButton)
+    expect(await screen.findByText('这是中文 README 正文。')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '中文说明' })).toBeInTheDocument()
+    expect(zhButton).toHaveAttribute('aria-pressed', 'true')
+    expect(enButton).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText('detailOrigin:detailOriginRepository')).toBeInTheDocument()
+    expect(screen.getByAltText('中文').getAttribute('src')).toContain('api/plaza/readme-file?document=doc-zh&path=images%2Fzh.png')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(ctx.remote.pluginMarket.readEntryDetail).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(enButton)
+    expect(await screen.findByText('English README body.')).toBeInTheDocument()
+    expect(enButton).toHaveAttribute('aria-pressed', 'true')
+    expect(zhButton).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText('detailOrigin:detailOriginReadme')).toBeInTheDocument()
+    expect(screen.getByAltText('English').getAttribute('src')).toContain('api/plugin-market/detail-file?document=doc-official&path=images%2Fen.png')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(ctx.remote.pluginMarket.readEntryDetail).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a switch for every detected README language', async () => {
+    const official = '# Plugin\n\nEnglish README body.'
+    const { fetchMock } = await openDetail(
+      { status: 'found', origin: 'readme', markdown: official, document: 'doc-official' },
+      { variants: [
+        { language: 'zh', origin: 'readme', path: 'README.zh-CN.md', markdown: '# 中文\n\n中文 README 正文。', document: 'doc-zh' },
+        { language: 'es', origin: 'readme', path: 'README_ES.md', markdown: '# Español\n\nContenido en español.', document: 'doc-es' },
+        { language: 'ja', origin: 'readme', path: 'README.ja.md', markdown: '# 日本語\n\n日本語の説明です。', document: 'doc-ja' },
+        { language: 'en', origin: 'readme', path: 'README.md', markdown: official, document: 'doc-en' },
+      ] },
+    )
+
+    const group = await screen.findByRole('group', { name: 'readmeLanguage' })
+    expect(Array.from(group.querySelectorAll('button'), (button) => button.textContent)).toEqual([
+      '中文', 'Español', '日本語', 'English',
+    ])
+    expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '日本語' })).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(screen.getByRole('button', { name: '日本語' }))
+    expect(await screen.findByRole('heading', { name: '日本語' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '日本語' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'false')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('hides the language switch when no bilingual README pair exists', async () => {
+    const { fetchMock } = await openDetail(
+      { status: 'found', origin: 'readme', markdown: '# Plugin\n\nEnglish only.', document: 'doc-official' },
+    )
+    expect(await screen.findByRole('heading', { name: 'Plugin' })).toBeInTheDocument()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('group', { name: 'readmeLanguage' })).toBeNull()
+  })
+
+  it('does not request README variants for localized plugin details', async () => {
+    const { fetchMock } = await openDetail(
+      { status: 'found', origin: 'locale', markdown: '# Localized details\n\nLocalized body.', document: 'doc-local' },
+    )
+    expect(await screen.findByRole('heading', { name: 'Localized details' })).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.queryByRole('group', { name: 'readmeLanguage' })).toBeNull()
   })
 })

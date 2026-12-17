@@ -33080,8 +33080,16 @@ function safeExternal(value) {
 		return;
 	}
 }
+function safeRemoteImage(value) {
+	try {
+		const url = new URL(value);
+		return url.protocol === "https:" || url.protocol === "http:" ? url.href : void 0;
+	} catch {
+		return;
+	}
+}
 function relativeDestination(value) {
-	return value !== "" && !/^(?:[a-z][a-z\d+.-]*:|\/\/|#|\/)/iu.test(value);
+	return value !== "" && !/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/iu.test(value);
 }
 const schema = {
 	...defaultSchema,
@@ -33089,6 +33097,8 @@ const schema = {
 		...defaultSchema.tagNames ?? [],
 		"details",
 		"summary",
+		"figure",
+		"figcaption",
 		"kbd",
 		"sub",
 		"sup"
@@ -33100,50 +33110,178 @@ const schema = {
 			...defaultSchema.attributes?.img ?? [],
 			"alt",
 			"height",
+			"sizes",
+			"srcSet",
 			"title",
 			"width"
 		],
 		ol: [...defaultSchema.attributes?.ol ?? [], "start"],
+		source: [...defaultSchema.attributes?.source ?? [], "type"],
 		td: [...defaultSchema.attributes?.td ?? [], "align"],
 		th: [...defaultSchema.attributes?.th ?? [], "align"]
 	}
 };
-function externalLink(props) {
-	const href = typeof props.href === "string" ? safeExternal(props.href) : void 0;
-	const { children: children$1,...rest } = props;
-	return href === void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(react_jsx_runtime.Fragment, { children: children$1 }) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("a", {
+const HEADING_ID_PREFIX = "plaza-md-";
+const SANITIZE_ID_PREFIX = "user-content-";
+function visitHast(node$1, visitor) {
+	visitor(node$1);
+	node$1.children?.forEach((child) => visitHast(child, visitor));
+}
+function hastText(node$1) {
+	if (node$1.type === "text") return node$1.value ?? "";
+	return node$1.children?.map(hastText).join("") ?? "";
+}
+function headingSlug(text$9) {
+	return text$9.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "").replace(/ /g, "-");
+}
+function decodeFragment(value) {
+	try {
+		return decodeURIComponent(value);
+	} catch {
+		return value;
+	}
+}
+function rehypeReadmeAnchors() {
+	return (input) => {
+		const tree = input;
+		const usedIds = /* @__PURE__ */ new Set();
+		const authoredAnchors = /* @__PURE__ */ new Map();
+		const generated = /* @__PURE__ */ new Map();
+		const claimedSlugs = /* @__PURE__ */ new Set();
+		visitHast(tree, (node$1) => {
+			if (node$1.type !== "element") return;
+			for (const key of ["id", "name"]) {
+				const value = node$1.properties?.[key];
+				if (typeof value !== "string" || value === "") continue;
+				usedIds.add(value);
+				const authored = value.startsWith(SANITIZE_ID_PREFIX) ? value.slice(13) : value;
+				if (!authoredAnchors.has(authored)) authoredAnchors.set(authored, value);
+			}
+		});
+		visitHast(tree, (node$1) => {
+			if (node$1.type !== "element" || !node$1.tagName || !/^h[1-6]$/u.test(node$1.tagName)) return;
+			const properties$1 = node$1.properties ?? (node$1.properties = {});
+			if (typeof properties$1.id === "string" && properties$1.id !== "") return;
+			const base = headingSlug(hastText(node$1)) || "section";
+			let slug = base;
+			for (let n = 1; claimedSlugs.has(slug); n += 1) slug = `${base}-${n}`;
+			claimedSlugs.add(slug);
+			let id = HEADING_ID_PREFIX + slug;
+			for (let n = 1; usedIds.has(id); n += 1) id = `${HEADING_ID_PREFIX + slug}-${n}`;
+			properties$1.id = id;
+			usedIds.add(id);
+			generated.set(slug, id);
+		});
+		visitHast(tree, (node$1) => {
+			if (node$1.type !== "element" || node$1.tagName !== "a") return;
+			const href = node$1.properties?.href;
+			if (typeof href !== "string" || !href.startsWith("#") || href.length === 1) return;
+			const fragment$1 = decodeFragment(href.slice(1));
+			const target = authoredAnchors.get(fragment$1) ?? generated.get(fragment$1);
+			if (target !== void 0) node$1.properties = {
+				...node$1.properties,
+				href: `#${target}`
+			};
+		});
+	};
+}
+function resolveSrcSet(value, resolveImage) {
+	const source = Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : void 0;
+	if (source === void 0) return void 0;
+	const resolved = source.split(",").flatMap((candidate) => {
+		const match = /^\s*(\S+)(\s+.+?)?\s*$/u.exec(candidate);
+		if (match === null) return [];
+		const [, url, descriptor = ""] = match;
+		if (url === void 0) return [];
+		if (!relativeDestination(url)) {
+			const remote = safeRemoteImage(url);
+			return remote === void 0 ? [] : [`${remote}${descriptor}`];
+		}
+		const image$2 = resolveImage(url);
+		return image$2 === void 0 ? [] : [`${image$2}${descriptor}`];
+	});
+	return resolved.length === 0 ? void 0 : resolved.join(", ");
+}
+function markdownLink(props) {
+	const { children: children$1, href,...rest } = props;
+	if (typeof href === "string" && href.startsWith("#")) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("a", {
 		...rest,
 		href,
+		onClick: (event) => {
+			event.preventDefault();
+			const id = decodeFragment(href.slice(1));
+			const container = event.currentTarget.closest(".plaza-markdown");
+			(container === null ? void 0 : [...container.querySelectorAll("[id], [name]")].find((element$5) => element$5.id === id || element$5.getAttribute("name") === id))?.scrollIntoView({
+				block: "start",
+				behavior: "smooth"
+			});
+		},
+		children: children$1
+	});
+	const safe = typeof href === "string" ? safeExternal(href) : void 0;
+	if (safe === void 0) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("a", {
+		...rest,
+		children: children$1
+	});
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("a", {
+		...rest,
+		href: safe,
 		target: "_blank",
 		rel: "noopener noreferrer",
 		children: [
 			children$1,
 			" ",
 			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				className: "plaza-external-mark",
 				"aria-hidden": "true",
 				children: "↗"
 			})
 		]
 	});
 }
-function Markdown({ source, resolveImage }) {
+function Markdown({ source, resolveImage, resolveLink }) {
 	const transformUrl = (url, key, node$1) => {
-		if (node$1.tagName === "img" && key === "src") return relativeDestination(url) ? resolveImage(url) ?? "" : "";
-		if (node$1.tagName === "a" && key === "href") return safeExternal(url) ?? "";
+		if (node$1.tagName === "img" && key === "src") {
+			if (relativeDestination(url)) return resolveImage(url) ?? "";
+			return safeRemoteImage(url) ?? "";
+		}
+		if ((node$1.tagName === "img" || node$1.tagName === "source") && key.toLowerCase() === "srcset") return url;
+		if (node$1.tagName === "a" && key === "href") {
+			if (url.startsWith("#")) return url;
+			const external = safeExternal(url);
+			if (external !== void 0) return external;
+			if (!relativeDestination(url)) return "";
+			const resolved = resolveLink?.(url);
+			return resolved === void 0 ? "" : safeExternal(resolved) ?? "";
+		}
 		return "";
 	};
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 		className: "plaza-markdown",
 		children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Markdown$1, {
-			remarkPlugins: [[remarkGfm, { singleTilde: false }]],
-			rehypePlugins: [rehypeRaw, [rehypeSanitize, schema]],
+			remarkPlugins: [remarkGfm],
+			rehypePlugins: [
+				rehypeRaw,
+				[rehypeSanitize, schema],
+				rehypeReadmeAnchors
+			],
 			components: {
-				a: ({ node: _node,...props }) => externalLink(props),
+				a: ({ node: _node,...props }) => markdownLink(props),
 				img: ({ node: _node,...props }) => props.src ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("img", {
 					...props,
+					alt: props.alt ?? "",
+					srcSet: resolveSrcSet(props.srcSet, resolveImage),
 					loading: "lazy",
+					decoding: "async",
 					referrerPolicy: "no-referrer"
-				}) : null
+				}) : null,
+				source: ({ node: _node,...props }) => {
+					const srcSet = resolveSrcSet(props.srcSet, resolveImage);
+					return srcSet === void 0 ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("source", {
+						...props,
+						srcSet
+					});
+				}
 			},
 			urlTransform: transformUrl,
 			children: source
@@ -33523,7 +33661,7 @@ function updateSourcePreference(preferences, url, patch$4) {
 
 //#endregion
 //#region src/client/plaza.css?dsh-inline
-var plaza_default = ".plaza,.plaza-detail{box-sizing:border-box;width:100%;height:100%;min-height:0;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1)}.plaza-scroll{box-sizing:border-box;scrollbar-gutter:stable;height:100%;padding:24px clamp(16px,3vw,36px) 40px;overflow:auto}.plaza-heading,.plaza-toolbar,.plaza-card footer,.plaza-detail header{align-items:center;display:flex}.plaza-heading{justify-content:space-between;gap:16px;margin-bottom:20px}.plaza-heading h2,.plaza-detail h2{margin:0;font-size:24px}.plaza-version{vertical-align:middle;border:.5px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-secondary);border-radius:999px;padding:2px 7px;font-size:11px;font-weight:400}.plaza-heading p,.plaza-detail header p{color:var(--dsw-alias-label-secondary);margin:4px 0 0}.plaza select,.plaza input,.plaza button,.plaza-detail button{font:inherit;color:inherit}.plaza select,.plaza input{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);border-radius:10px;height:36px;padding:0 12px}.plaza-source-controls{align-items:center;gap:8px;display:flex}.plaza-source-controls button,.plaza-sources button{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);cursor:pointer;border-radius:8px;height:36px;padding:0 12px}.plaza-sources{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);border-radius:12px;margin-bottom:16px;padding:14px}.plaza-sources h3{margin:0}.plaza-sources p{color:var(--dsw-alias-label-secondary);margin:6px 0 12px;font-size:13px}.plaza-sources ul{gap:6px;margin:0 0 10px;padding:0;list-style:none;display:grid}.plaza-sources li{justify-content:space-between;align-items:center;gap:8px;display:flex}.plaza-sources li span{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.plaza-source-add{gap:8px;display:flex}.plaza-source-add input{flex:1}.plaza-sources .plaza-source-error{color:var(--dsw-alias-state-error-primary)}.plaza-toolbar{flex-wrap:wrap;gap:8px}.plaza-filter-toggle{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);text-align:left;cursor:pointer;border-radius:8px;height:36px;padding:0 12px;display:none}.plaza-toolbar input{flex:240px}.plaza-toolbar select{flex:0 180px}.plaza-view{border:.5px solid var(--dsw-alias-border-l3);border-radius:10px;display:flex;overflow:hidden}.plaza-view button{background:0 0;border:0;width:36px;height:34px}.plaza-view button[aria-pressed=true]{background:var(--dsw-alias-interactive-bg-hover)}.plaza-labels{border:0;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;display:flex}.plaza-labels legend{float:left;color:var(--dsw-alias-label-secondary);margin-right:8px}.plaza-labels label{font-size:13px}.plaza-chips{flex-wrap:wrap;gap:6px;margin-top:12px;display:flex}.plaza-chips button,.plaza-more,.plaza-state button,.plaza-back,.plaza-detail-body button{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);cursor:pointer;border-radius:999px;padding:5px 10px}.plaza-result-meta{min-height:20px;color:var(--dsw-alias-label-secondary);margin:18px 0 10px;font-size:13px}.plaza-grid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));grid-auto-rows:1fr;gap:12px;display:grid}.plaza-list{grid-template-columns:1fr;gap:8px;display:grid}.plaza-card{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);border-radius:14px;flex-direction:column;min-width:0;min-height:230px;display:flex;overflow:hidden}.plaza-list .plaza-card{min-height:0}.plaza-card-main{text-align:left;cursor:pointer;background:0 0;border:0;flex:1;gap:12px;width:100%;padding:16px;display:flex}.plaza-icon{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);width:42px;height:42px;color:var(--dsw-alias-link);border-radius:11px;flex:0 0 42px;place-items:center;font-weight:700;display:grid;overflow:hidden}.plaza-icon img{object-fit:contain;width:36px;height:36px;display:block}.plaza-card-copy{flex-direction:column;min-width:0;display:flex}.plaza-package{color:var(--dsw-alias-label-secondary);text-overflow:ellipsis;white-space:nowrap;font-size:12px;overflow:hidden}.plaza-description{color:var(--dsw-alias-label-secondary);-webkit-line-clamp:2;-webkit-box-orient:vertical;margin-top:10px;font-size:13px;line-height:19px;display:-webkit-box;overflow:hidden}.plaza-meta{color:var(--dsw-alias-label-tertiary);margin-top:8px;font-size:12px}.plaza-card-tags{gap:5px;min-height:24px;padding:0 16px;display:flex}.plaza-card-tags span{background:var(--dsw-alias-interactive-bg-hover);border-radius:5px;padding:2px 6px;font-size:11px}.plaza-card footer{border-top:.5px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-secondary);justify-content:space-between;margin-top:10px;padding:10px 16px;font-size:12px}.plaza-action{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);cursor:pointer;border-radius:8px;padding:5px 10px}.plaza-action:disabled{cursor:not-allowed;opacity:.5}.plaza-more{margin:18px auto;display:block}.plaza-state{min-height:220px;color:var(--dsw-alias-label-secondary);place-items:center;gap:12px;display:grid}.plaza-detail{padding:24px clamp(16px,4vw,48px);overflow:auto}.plaza-detail header{gap:14px;margin:24px 0}.plaza-detail-heading{flex:1;min-width:0}.plaza-detail-body{border-top:.5px solid var(--dsw-alias-border-l3);max-width:900px;margin-top:20px;padding-top:20px}.plaza-back{border-radius:8px}.plaza-notice{border:.5px solid var(--dsw-alias-state-warn-primary);max-width:900px;color:var(--dsw-alias-state-warn-primary);border-radius:8px;padding:10px}.plaza-markdown{overflow-wrap:anywhere;line-height:1.65}.plaza-markdown>:first-child{margin-top:0}.plaza-markdown>:last-child{margin-bottom:0}.plaza-markdown img{border-radius:8px;max-width:100%;height:auto;margin:12px 0;display:block}.plaza-markdown pre{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);border-radius:8px;padding:12px;overflow:auto}.plaza-markdown code,.plaza-markdown kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.plaza-markdown :not(pre)>code,.plaza-markdown kbd{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);border-radius:5px;padding:1px 5px;font-size:.9em}.plaza-markdown blockquote{border-left:3px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);margin-inline:0;padding-left:14px}.plaza-markdown table{border-spacing:0;border-collapse:collapse;max-width:100%;display:block;overflow:auto}.plaza-markdown th,.plaza-markdown td{border:.5px solid var(--dsw-alias-border-l2);text-align:left;padding:6px 12px}.plaza-markdown th{background:var(--dsw-alias-bg-module-platform)}.plaza-markdown details{border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;margin:12px 0;padding:8px 12px}.plaza-markdown summary{cursor:pointer;font-weight:500}.plaza-markdown input[type=checkbox]{margin-right:7px}.plaza-markdown a,.plaza-facts a{color:var(--dsw-alias-link)}.plaza-versions{max-width:900px;margin-top:28px}.plaza-versions h3{margin-bottom:10px}.plaza-versions ul{gap:8px;margin:0;padding:0;list-style:none;display:grid}.plaza-versions li{border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;display:flex}.plaza-versions li>div{flex-wrap:wrap;align-items:center;gap:8px;min-width:0;display:flex}.plaza-versions small{width:100%;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.plaza-badge{background:var(--dsw-alias-interactive-bg-hover);border-radius:999px;padding:2px 7px;font-size:11px}.plaza-version-status{color:var(--dsw-alias-state-warn-primary);font-size:12px}.plaza-facts{gap:10px;max-width:900px;margin-top:28px;display:grid}.plaza-facts div{grid-template-columns:minmax(100px,160px) 1fr;gap:12px;display:grid}.plaza-facts dt{color:var(--dsw-alias-label-secondary)}.plaza-facts dd{overflow-wrap:anywhere;margin:0}.plaza button:focus-visible,.plaza input:focus-visible,.plaza select:focus-visible,.plaza-detail button:focus-visible,.plaza-detail a:focus-visible{outline:2px solid var(--dsw-alias-link);outline-offset:2px}@media (hover:hover){.plaza-card-main:hover,.plaza-chips button:hover,.plaza-more:hover,.plaza-back:hover,.plaza-action:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}}.plaza-status{gap:2px;display:grid}.plaza-status span:last-child{color:var(--dsw-alias-label-tertiary)}.plaza-result-meta{flex-wrap:wrap;justify-content:space-between;gap:12px;display:flex}.plaza-sources li>div{gap:2px;min-width:0;display:grid}.plaza-sources li>div span,.plaza-sources li>div small{overflow-wrap:anywhere;min-width:0;color:var(--dsw-alias-label-secondary)}.plaza-trust{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);max-width:900px;color:var(--dsw-alias-label-secondary);border-radius:8px;padding:10px;font-size:13px}.plaza-notice{gap:4px;display:grid}.plaza-summary{border:.5px solid var(--dsw-alias-border-l2);border-radius:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));max-width:900px;margin:20px 0 0;display:grid;overflow:hidden}.plaza-summary div{padding:10px 12px}.plaza-summary dt{color:var(--dsw-alias-label-secondary);font-size:12px}.plaza-summary dd{margin:4px 0 0;font-weight:500}.plaza-detail-origin{color:var(--dsw-alias-label-tertiary);font-size:12px}.plaza-facts dd small{color:var(--dsw-alias-label-secondary);margin-top:4px;display:block}@media (width<=640px){.plaza-scroll,.plaza-detail{padding:16px 12px 32px}.plaza-heading,.plaza-source-controls,.plaza-source-add{flex-direction:column;align-items:stretch}.plaza-source-controls>*{width:100%}.plaza-sources li{flex-direction:column;align-items:stretch}.plaza-filter-toggle{z-index:2;width:100%;margin-bottom:8px;display:block;position:sticky;top:0}.plaza-toolbar,.plaza-labels{display:none}.plaza-toolbar-open,.plaza-labels-open{display:flex}.plaza-toolbar>*{flex:100%!important}.plaza-grid{grid-template-columns:1fr}.plaza-card{min-height:210px}.plaza-facts div{grid-template-columns:1fr;gap:2px}.plaza-result-meta{display:grid}.plaza-summary{grid-template-columns:1fr 1fr}}@media (prefers-reduced-motion:reduce){.plaza *{scroll-behavior:auto!important}}";
+var plaza_default = ".plaza,.plaza-detail{box-sizing:border-box;width:100%;height:100%;min-height:0;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1)}.plaza-scroll{box-sizing:border-box;scrollbar-gutter:stable;height:100%;padding:24px clamp(16px,3vw,36px) 40px;overflow:auto}.plaza-heading,.plaza-toolbar,.plaza-card footer,.plaza-detail header{align-items:center;display:flex}.plaza-heading{justify-content:space-between;gap:16px;margin-bottom:20px}.plaza-heading h2,.plaza-detail h2{margin:0;font-size:24px}.plaza-version{vertical-align:middle;border:.5px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-secondary);border-radius:999px;padding:2px 7px;font-size:11px;font-weight:400}.plaza-heading p,.plaza-detail header p{color:var(--dsw-alias-label-secondary);margin:4px 0 0}.plaza select,.plaza input,.plaza button,.plaza-detail button{font:inherit;color:inherit}.plaza select,.plaza input{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);border-radius:10px;height:36px;padding:0 12px}.plaza-source-controls{align-items:center;gap:8px;display:flex}.plaza-source-controls button,.plaza-sources button{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);cursor:pointer;border-radius:8px;height:36px;padding:0 12px}.plaza-sources{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);border-radius:12px;margin-bottom:16px;padding:14px}.plaza-sources h3{margin:0}.plaza-sources p{color:var(--dsw-alias-label-secondary);margin:6px 0 12px;font-size:13px}.plaza-sources ul{gap:6px;margin:0 0 10px;padding:0;list-style:none;display:grid}.plaza-sources li{justify-content:space-between;align-items:center;gap:8px;display:flex}.plaza-sources li span{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.plaza-source-add{gap:8px;display:flex}.plaza-source-add input{flex:1}.plaza-sources .plaza-source-error{color:var(--dsw-alias-state-error-primary)}.plaza-toolbar{flex-wrap:wrap;gap:8px}.plaza-filter-toggle{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);text-align:left;cursor:pointer;border-radius:8px;height:36px;padding:0 12px;display:none}.plaza-toolbar input{flex:240px}.plaza-toolbar select{flex:0 180px}.plaza-view{border:.5px solid var(--dsw-alias-border-l3);border-radius:10px;display:flex;overflow:hidden}.plaza-view button{background:0 0;border:0;width:36px;height:34px}.plaza-view button[aria-pressed=true]{background:var(--dsw-alias-interactive-bg-hover)}.plaza-labels{border:0;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;display:flex}.plaza-labels legend{float:left;color:var(--dsw-alias-label-secondary);margin-right:8px}.plaza-labels label{font-size:13px}.plaza-chips{flex-wrap:wrap;gap:6px;margin-top:12px;display:flex}.plaza-chips button,.plaza-more,.plaza-state button,.plaza-back,.plaza-detail-body button{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);cursor:pointer;border-radius:999px;padding:5px 10px}.plaza-result-meta{min-height:20px;color:var(--dsw-alias-label-secondary);margin:18px 0 10px;font-size:13px}.plaza-grid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));grid-auto-rows:1fr;gap:12px;display:grid}.plaza-list{grid-template-columns:1fr;gap:8px;display:grid}.plaza-card{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);border-radius:14px;flex-direction:column;min-width:0;min-height:230px;display:flex;overflow:hidden}.plaza-list .plaza-card{min-height:0}.plaza-card-main{text-align:left;cursor:pointer;background:0 0;border:0;flex:1;gap:12px;width:100%;padding:16px;display:flex}.plaza-icon{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);width:42px;height:42px;color:var(--dsw-alias-link);border-radius:11px;flex:0 0 42px;place-items:center;font-weight:700;display:grid;overflow:hidden}.plaza-icon img{object-fit:contain;width:36px;height:36px;display:block}.plaza-card-copy{flex-direction:column;min-width:0;display:flex}.plaza-package{color:var(--dsw-alias-label-secondary);text-overflow:ellipsis;white-space:nowrap;font-size:12px;overflow:hidden}.plaza-description{color:var(--dsw-alias-label-secondary);-webkit-line-clamp:2;-webkit-box-orient:vertical;margin-top:10px;font-size:13px;line-height:19px;display:-webkit-box;overflow:hidden}.plaza-meta{color:var(--dsw-alias-label-tertiary);margin-top:8px;font-size:12px}.plaza-card-tags{gap:5px;min-height:24px;padding:0 16px;display:flex}.plaza-card-tags span{background:var(--dsw-alias-interactive-bg-hover);border-radius:5px;padding:2px 6px;font-size:11px}.plaza-card footer{border-top:.5px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-secondary);justify-content:space-between;margin-top:10px;padding:10px 16px;font-size:12px}.plaza-action{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);cursor:pointer;border-radius:8px;padding:5px 10px}.plaza-action:disabled{cursor:not-allowed;opacity:.5}.plaza-more{margin:18px auto;display:block}.plaza-state{min-height:220px;color:var(--dsw-alias-label-secondary);place-items:center;gap:12px;display:grid}.plaza-detail{padding:24px clamp(16px,4vw,48px);overflow:auto}.plaza-detail header{gap:14px;margin:24px 0}.plaza-detail-heading{flex:1;min-width:0}.plaza-detail-body{border-top:.5px solid var(--dsw-alias-border-l3);max-width:900px;margin-top:20px;padding-top:20px}.plaza-back{border-radius:8px}.plaza-notice{border:.5px solid var(--dsw-alias-state-warn-primary);max-width:900px;color:var(--dsw-alias-state-warn-primary);border-radius:8px;padding:10px}.plaza-markdown{font-size:var(--dsh-content-font-size,14px);line-height:calc(24px + var(--dsh-content-font-delta,0px));overflow-wrap:anywhere}.plaza-markdown>:first-child{margin-top:0!important}.plaza-markdown>:last-child{margin-bottom:0!important}.plaza-markdown h1,.plaza-markdown h2,.plaza-markdown h3,.plaza-markdown h4,.plaza-markdown h5,.plaza-markdown h6{margin:24px 0 16px;scroll-margin-top:16px;font-weight:600;line-height:1.25}.plaza-markdown h1{border-bottom:1px solid var(--dsw-alias-border-l2);padding-bottom:.3em;font-size:2em}.plaza-markdown h2{border-bottom:1px solid var(--dsw-alias-border-l2);padding-bottom:.3em;font-size:1.5em}.plaza-markdown h3{font-size:1.25em}.plaza-markdown h4{font-size:1em}.plaza-markdown h5{font-size:.875em}.plaza-markdown h6{color:var(--dsw-alias-label-secondary);font-size:.85em}.plaza-markdown .sr-only{clip:rect(0,0,0,0);white-space:nowrap;border-width:0;width:1px;height:1px;margin:-1px;padding:0;position:absolute;overflow:hidden}.plaza-markdown p,.plaza-markdown blockquote,.plaza-markdown ul,.plaza-markdown ol,.plaza-markdown dl,.plaza-markdown table,.plaza-markdown pre,.plaza-markdown details{margin-top:0;margin-bottom:16px}.plaza-markdown ul,.plaza-markdown ol{padding-left:2em}.plaza-markdown ul ul,.plaza-markdown ul ol,.plaza-markdown ol ul,.plaza-markdown ol ol{margin-top:0;margin-bottom:0}.plaza-markdown ol ol,.plaza-markdown ul ol{list-style-type:lower-roman}.plaza-markdown ul ul ol,.plaza-markdown ul ol ol,.plaza-markdown ol ul ol,.plaza-markdown ol ol ol{list-style-type:lower-alpha}.plaza-markdown li+li{margin-top:.25em}.plaza-markdown dl dt{margin-top:16px;font-weight:600}.plaza-markdown dl dd{margin:0 0 16px;padding:0 16px}.plaza-markdown .task-list-item{list-style-type:none}.plaza-markdown .task-list-item input[type=checkbox]{vertical-align:middle;margin:0 .2em .25em -1.4em}.plaza-markdown blockquote{border-left:.25em solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);margin:0 0 16px;padding:0 1em}.plaza-markdown blockquote>:first-child{margin-top:0}.plaza-markdown blockquote>:last-child{margin-bottom:0}.plaza-markdown hr{background:var(--dsw-alias-border-l2);border:0;height:.25em;margin:24px 0;padding:0}.plaza-markdown img{max-width:100%;height:auto}.plaza-markdown code,.plaza-markdown kbd,.plaza-markdown pre,.plaza-markdown samp{font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace)}.plaza-markdown code,.plaza-markdown pre{font-size:85%}.plaza-markdown :not(pre)>code{white-space:break-spaces;background-color:var(--dsw-alias-markdown-inline-code,var(--dsw-alias-bg-module-platform));border-radius:6px;margin:0;padding:.2em .4em;font-size:85%}.plaza-markdown pre{background-color:var(--dsw-alias-markdown-code-block,var(--dsw-alias-bg-module-platform));word-wrap:normal;border-radius:6px;padding:16px;line-height:1.45;overflow:auto}.plaza-markdown pre code{font-size:inherit;line-height:inherit;word-wrap:normal;white-space:pre;background:0 0;border:0;margin:0;padding:0;display:inline;overflow:visible}.plaza-markdown kbd{vertical-align:middle;background-color:var(--dsw-alias-bg-module-platform);border:.5px solid var(--dsw-alias-border-l2);box-shadow:inset 0 -1px 0 var(--dsw-alias-border-l2);border-radius:6px;padding:3px 5px;font-size:11px;line-height:10px;display:inline-block}.plaza-markdown table{border-spacing:0;border-collapse:collapse;font-variant:tabular-nums;width:max-content;max-width:100%;display:block;overflow:auto}.plaza-markdown th,.plaza-markdown td{border:1px solid var(--dsw-alias-border-l2);text-align:left;padding:6px 13px}.plaza-markdown th{font-weight:600}.plaza-markdown tr:nth-child(2n){background:var(--dsw-alias-bg-module-platform)}.plaza-markdown tr{border-top:1px solid var(--dsw-alias-border-l2)}.plaza-markdown td>:last-child{margin-bottom:0}.plaza-markdown img[align=right]{padding-left:20px}.plaza-markdown img[align=left]{padding-right:20px}.plaza-markdown details{margin:0 0 16px}.plaza-markdown summary{cursor:pointer;font-weight:600}.plaza-markdown sub,.plaza-markdown sup{vertical-align:baseline;font-size:75%;line-height:0;position:relative}.plaza-markdown sup{top:-.5em}.plaza-markdown sub{bottom:-.25em}.plaza-markdown .footnotes{border-top:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);margin-top:16px;font-size:12px}.plaza-markdown .footnotes ol{padding-left:16px}.plaza-markdown .footnotes ol ul{margin-top:16px;padding-left:16px;display:inline-block}.plaza-markdown .footnotes li{position:relative}.plaza-markdown .footnotes li:target:before{content:\"\";border:2px solid var(--dsw-alias-link);pointer-events:none;border-radius:6px;position:absolute;inset:-8px -8px -8px -24px}.plaza-markdown .footnotes li:target{color:var(--dsw-alias-label-primary)}.plaza-markdown [data-footnote-ref]:before{content:\"[\"}.plaza-markdown [data-footnote-ref]:after{content:\"]\"}.plaza-markdown figure{margin:16px 0}.plaza-markdown figcaption{color:var(--dsw-alias-label-secondary);margin-top:8px;font-size:12px}.plaza-markdown [align=center]{text-align:center}.plaza-markdown [align=right]{text-align:right}.plaza-markdown a,.plaza-facts a{color:var(--dsw-alias-link);text-decoration:none}.plaza-markdown a:hover,.plaza-facts a:hover{text-decoration:underline}.plaza-external-mark{color:var(--dsw-alias-label-tertiary);vertical-align:.05em;margin-left:.15em;font-size:.8em;line-height:1;display:inline-block}.plaza-versions{max-width:900px;margin-top:28px}.plaza-versions h3{margin-bottom:10px}.plaza-versions ul{gap:8px;margin:0;padding:0;list-style:none;display:grid}.plaza-versions li{border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;display:flex}.plaza-versions li>div{flex-wrap:wrap;align-items:center;gap:8px;min-width:0;display:flex}.plaza-versions small{width:100%;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.plaza-badge{background:var(--dsw-alias-interactive-bg-hover);border-radius:999px;padding:2px 7px;font-size:11px}.plaza-version-status{color:var(--dsw-alias-state-warn-primary);font-size:12px}.plaza-facts{gap:10px;max-width:900px;margin-top:28px;display:grid}.plaza-facts div{grid-template-columns:minmax(100px,160px) 1fr;gap:12px;display:grid}.plaza-facts dt{color:var(--dsw-alias-label-secondary)}.plaza-facts dd{overflow-wrap:anywhere;margin:0}.plaza button:focus-visible,.plaza input:focus-visible,.plaza select:focus-visible,.plaza-detail button:focus-visible,.plaza-detail a:focus-visible{outline:2px solid var(--dsw-alias-link);outline-offset:2px}@media (hover:hover){.plaza-card-main:hover,.plaza-chips button:hover,.plaza-more:hover,.plaza-back:hover,.plaza-action:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}}.plaza-status{gap:2px;display:grid}.plaza-status span:last-child{color:var(--dsw-alias-label-tertiary)}.plaza-result-meta{flex-wrap:wrap;justify-content:space-between;gap:12px;display:flex}.plaza-sources li>div{gap:2px;min-width:0;display:grid}.plaza-sources li>div span,.plaza-sources li>div small{overflow-wrap:anywhere;min-width:0;color:var(--dsw-alias-label-secondary)}.plaza-trust{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);max-width:900px;color:var(--dsw-alias-label-secondary);border-radius:8px;padding:10px;font-size:13px}.plaza-notice{gap:4px;display:grid}.plaza-summary{border:.5px solid var(--dsw-alias-border-l2);border-radius:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));max-width:900px;margin:20px 0 0;display:grid;overflow:hidden}.plaza-summary div{padding:10px 12px}.plaza-summary dt{color:var(--dsw-alias-label-secondary);font-size:12px}.plaza-summary dd{margin:4px 0 0;font-weight:500}.plaza-detail-origin{color:var(--dsw-alias-label-tertiary);font-size:12px}.plaza-detail-origin-row{flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;margin-bottom:8px;display:flex}.plaza-detail-origin-row .plaza-detail-origin{margin:0}.plaza-readme-switch{border:.5px solid var(--dsw-alias-border-l3);border-radius:8px;flex-wrap:wrap;flex-shrink:0;max-width:100%;display:inline-flex;overflow:hidden}.plaza-readme-switch button{color:var(--dsw-alias-label-secondary);white-space:nowrap;cursor:pointer;background:0 0;border:0;border-radius:0;padding:3px 10px;font-size:12px;line-height:20px}.plaza-readme-switch button[aria-pressed=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);font-weight:600}.plaza-facts dd small{color:var(--dsw-alias-label-secondary);margin-top:4px;display:block}@media (width<=640px){.plaza-scroll,.plaza-detail{padding:16px 12px 32px}.plaza-heading,.plaza-source-controls,.plaza-source-add{flex-direction:column;align-items:stretch}.plaza-source-controls>*{width:100%}.plaza-sources li{flex-direction:column;align-items:stretch}.plaza-filter-toggle{z-index:2;width:100%;margin-bottom:8px;display:block;position:sticky;top:0}.plaza-toolbar,.plaza-labels{display:none}.plaza-toolbar-open,.plaza-labels-open{display:flex}.plaza-toolbar>*{flex:100%!important}.plaza-grid{grid-template-columns:1fr}.plaza-card{min-height:210px}.plaza-facts div{grid-template-columns:1fr;gap:2px}.plaza-result-meta{display:grid}.plaza-summary{grid-template-columns:1fr 1fr}}@media (prefers-reduced-motion:reduce){.plaza *{scroll-behavior:auto!important}}";
 
 //#endregion
 //#region package.json
@@ -33581,6 +33719,131 @@ function sourceLabel(name$1, version$1) {
 }
 function installTargetLabel(version$1) {
 	return version$1.install.registry === void 0 ? version$1.install.spec : `${version$1.install.spec} · ${version$1.install.registry}`;
+}
+
+//#endregion
+//#region src/shared/readme.ts
+/** 用语言自身的名称显示语言，例如 `zh` → 中文、`ru` → Русский；无法识别时退回大写代码。 */
+function readmeLanguageLabel(language) {
+	try {
+		const label = new Intl.DisplayNames([language], {
+			type: "language",
+			fallback: "none"
+		}).of(language);
+		if (label !== void 0 && label !== "") return label.charAt(0).toLocaleUpperCase(language) + label.slice(1);
+	} catch {}
+	return language.toUpperCase();
+}
+/** 常见拉丁文字语言的高频词，用于粗略识别没有语言后缀的 README。 */
+const LATIN_HINTS = [
+	["en", new Set("the and to of is in for with on that this you are it as be by from or at an have not but your can".split(" "))],
+	["es", new Set("el la los las de que y en un una para con por es se del al como mas pero sus este esta lo".split(" "))],
+	["fr", new Set("le la les des de du et est pour avec dans un une que qui sur pas au aux ce cette par plus".split(" "))],
+	["de", new Set("der die das und ist in den von zu mit für auf ein eine nicht sich dem des als auch es im".split(" "))],
+	["it", new Set("il la gli le di e che per con un una sono del della in non questo questa da al come".split(" "))],
+	["pt", new Set("o a os as de e que para com um uma não do da em por é no na como mais".split(" "))],
+	["nl", new Set("de het een en van is in voor met op dat niet zijn aan te als je om".split(" "))],
+	["pl", new Set("i w na do z się że jest dla nie od to jak po co oraz".split(" "))],
+	["tr", new Set("ve bir bu için ile olarak olan daha gibi var çok".split(" "))],
+	["id", new Set("dan yang di untuk dengan ini itu dari pada tidak adalah akan bisa dalam".split(" "))],
+	["vi", new Set("và của cho với là các một trong được không này có để".split(" "))]
+];
+/** 解析 GitHub/GitLab 的公开仓库地址，用于服务端读取及客户端解析相对链接。 */
+function parseReadmeRepository(value) {
+	let raw$1 = value.trim().replace(/^git\+/u, "");
+	if (raw$1.startsWith("git@")) {
+		const scp = /^git@([^:]+):(.+)$/u.exec(raw$1);
+		if (scp === null) return void 0;
+		raw$1 = `https://${scp[1]}/${scp[2]}`;
+	} else if (raw$1.startsWith("ssh://git@")) raw$1 = `https://${raw$1.slice(10)}`;
+	let parsed;
+	try {
+		parsed = new URL(raw$1);
+	} catch {
+		return;
+	}
+	if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return void 0;
+	const host = parsed.hostname.toLowerCase();
+	let project = parsed.pathname.replace(/^\/+|\/+$/gu, "").replace(/\.git$/iu, "");
+	if (host === "github.com" || host === "www.github.com") {
+		const parts = project.split("/");
+		if (parts.length < 2 || parts[0] === "" || parts[1] === "") return void 0;
+		return {
+			kind: "github",
+			origin: "https://github.com",
+			project: `${parts[0]}/${parts[1]}`
+		};
+	}
+	if (host === "gitlab.com") {
+		const marker = project.indexOf("/-/");
+		if (marker !== -1) project = project.slice(0, marker);
+		if (!project.includes("/")) return void 0;
+		return {
+			kind: "gitlab",
+			origin: "https://gitlab.com",
+			project
+		};
+	}
+}
+
+//#endregion
+//#region src/client/links.ts
+function normalizeDirectory(directory) {
+	if (directory === void 0) return "";
+	const value = directory.replace(/\\/gu, "/");
+	if (value.startsWith("/") || value.includes("\0")) return void 0;
+	const parts = [];
+	for (const part of value.split("/")) {
+		if (part === "" || part === ".") continue;
+		if (part === "..") {
+			if (parts.length === 0) return void 0;
+			parts.pop();
+		} else parts.push(part);
+	}
+	return parts.join("/");
+}
+function encodePath(path$1) {
+	return path$1.split("/").map(encodeURIComponent).join("/");
+}
+function locate(entry, version$1, origin) {
+	if (origin === "readme" && version$1.source.type === "git") {
+		const repository$1 = parseReadmeRepository(version$1.source.url);
+		if (repository$1 !== void 0) return {
+			repository: repository$1,
+			ref: version$1.source.commit,
+			directory: version$1.source.path
+		};
+	}
+	if (entry.repository === void 0) return void 0;
+	const repository = parseReadmeRepository(entry.repository.url);
+	if (repository === void 0) return void 0;
+	return {
+		repository,
+		ref: "HEAD",
+		directory: entry.repository.directory
+	};
+}
+/** 把 README 内的相对链接解析到其 GitHub/GitLab 仓库页面，无法确定时返回 undefined。 */
+function readmeLinkResolver(entry, version$1, origin) {
+	const location$1 = locate(entry, version$1, origin);
+	if (location$1 === void 0) return void 0;
+	const directory = normalizeDirectory(location$1.directory);
+	if (directory === void 0) return void 0;
+	const project = location$1.repository.project.split("/").map(encodeURIComponent).join("/");
+	const ref = encodeURIComponent(location$1.ref);
+	const blobPath = location$1.repository.kind === "github" ? `/${project}/blob/${ref}/` : `/${project}/-/blob/${ref}/`;
+	const blob = `${location$1.repository.origin}${blobPath}`;
+	const base = directory === "" ? blob : `${blob}${encodePath(directory)}/`;
+	const blobUrl = new URL(blob);
+	const baseUrl = new URL(base);
+	return (path$1) => {
+		try {
+			const target = path$1.startsWith("/") ? new URL(path$1.slice(1), blobUrl) : new URL(path$1, baseUrl);
+			return target.pathname.startsWith(blobUrl.pathname) ? target.href : void 0;
+		} catch {
+			return;
+		}
+	};
 }
 
 //#endregion
@@ -33704,9 +33967,35 @@ function Card({ entry, onOpen, onInstall, onOpenInstalled, ctx, t, language, lab
 		]
 	});
 }
+const README_TIMEOUT_MS = 12e3;
+function readmeVariants(value) {
+	if (typeof value !== "object" || value === null || !("variants" in value) || !Array.isArray(value.variants)) return void 0;
+	const items = value.variants;
+	if (items.length < 2) return void 0;
+	const variants = [];
+	for (const item of items) {
+		if (typeof item !== "object" || item === null) return void 0;
+		const { language, origin, path: path$1, markdown, document: document$3 } = item;
+		if (typeof language !== "string" || language === "" || origin !== "readme" && origin !== "repository" || typeof path$1 !== "string" || typeof markdown !== "string" || typeof document$3 !== "string") return void 0;
+		variants.push({
+			language,
+			origin,
+			path: path$1,
+			markdown,
+			document: document$3
+		});
+	}
+	return new Set(variants.map((variant) => variant.language)).size === variants.length ? variants : void 0;
+}
 function detailImage(document$3, path$1) {
+	return imageUrl("api/plugin-market/detail-file", document$3, path$1);
+}
+function readmeImage(document$3, path$1) {
+	return imageUrl("api/plaza/readme-file", document$3, path$1);
+}
+function imageUrl(endpoint, document$3, path$1) {
 	if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/iu.test(path$1)) return void 0;
-	return new URL(`api/plugin-market/detail-file?document=${encodeURIComponent(document$3)}&path=${encodeURIComponent(path$1)}`, documentBase()).href;
+	return new URL(`${endpoint}?document=${encodeURIComponent(document$3)}&path=${encodeURIComponent(path$1)}`, documentBase()).href;
 }
 function documentBase() {
 	return typeof document === "undefined" ? "http://localhost/" : document.baseURI;
@@ -33734,11 +34023,13 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 	const selectedRef = (0, react.useRef)(null);
 	const [detail, setDetail] = (0, react.useState)(null);
 	const [detailRequest, setDetailRequest] = (0, react.useState)(0);
+	const [readme, setReadme] = (0, react.useState)(null);
 	const scrollRef = (0, react.useRef)(null);
 	const scrollPosition = (0, react.useRef)(0);
 	const returnFocus = (0, react.useRef)(null);
 	const restoringScroll = (0, react.useRef)(false);
 	const language = localeSnapshot.active;
+	const detailDoc = detail?.status === "ready" && detail.detail.status === "found" ? detail.detail : void 0;
 	const result = state.listing?.value ?? null;
 	const status = state.listing?.status ?? (state.indexesStatus === "error" ? "error" : state.indexesStatus === "ready" ? "empty" : "loading");
 	(0, react.useEffect)(() => {
@@ -33838,6 +34129,38 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 		const entry = selectedRef.current;
 		if (entry !== null) readDetail(entry);
 	}, [language]);
+	(0, react.useEffect)(() => {
+		if (selected === null || detailDoc === void 0 || detailDoc.origin === "locale") {
+			setReadme(null);
+			return;
+		}
+		setReadme(null);
+		const abort = new AbortController();
+		const timer = window.setTimeout(() => abort.abort(), README_TIMEOUT_MS);
+		const url = new URL("api/plaza/readme", documentBase());
+		url.searchParams.set("index", sourceRef.current);
+		url.searchParams.set("name", selected.name);
+		url.searchParams.set("version", presentedVersion(selected).version);
+		url.searchParams.set("origin", detailDoc.origin);
+		fetch(url, { signal: abort.signal }).then(async (response) => {
+			if (!response.ok) return;
+			const variants = readmeVariants(await response.json());
+			if (variants !== void 0 && !abort.signal.aborted) setReadme({
+				doc: detailDoc,
+				variants,
+				selected: null
+			});
+		}).catch(() => {});
+		return () => {
+			window.clearTimeout(timer);
+			abort.abort();
+		};
+	}, [
+		detailDoc,
+		selected,
+		source,
+		language
+	]);
 	(0, react.useEffect)(() => {
 		if (detail?.status !== "loading") return;
 		const request = detailRequest;
@@ -33981,7 +34304,21 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 	const currentIndex = state.indexes.find((index$2) => index$2.url === source);
 	if (selected !== null) {
 		const version$1 = presentedVersion(selected);
-		const doc = detail?.status === "ready" && detail.detail.status === "found" ? detail.detail : void 0;
+		const doc = detailDoc;
+		const activeReadme = doc !== void 0 && readme?.doc === doc ? readme : null;
+		const selectedVariant = activeReadme?.selected == null ? void 0 : activeReadme.variants.find((variant) => variant.language === activeReadme.selected);
+		const matchedLanguage = doc === void 0 ? void 0 : activeReadme?.variants.find((variant) => variant.markdown === doc.markdown)?.language;
+		const readmeLanguage = activeReadme?.selected ?? matchedLanguage;
+		const shown = selectedVariant ?? doc;
+		const resolveLink = shown === void 0 || shown.origin === "locale" ? void 0 : readmeLinkResolver(selected, version$1, shown.origin);
+		const chooseReadme = (next) => {
+			if (doc === void 0 || activeReadme === null) return;
+			const variant = activeReadme.variants.find((item) => item.language === next);
+			if (variant !== void 0) setReadme({
+				...activeReadme,
+				selected: variant.markdown === doc.markdown ? null : next
+			});
+		};
 		return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
 			className: "plaza-detail",
 			"aria-labelledby": "plaza-detail-title",
@@ -34051,12 +34388,27 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 					children: detail?.status === "loading" || detail === null ? t("detailLoading") : detail.status === "error" ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t(detail.failure === "timeout" ? "detailTimeout" : "detailError") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
 						onClick: () => void readDetail(selected),
 						children: t("retry")
-					})] }) : doc === void 0 ? t("noDetail") : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
-						className: "plaza-detail-origin",
-						children: t("detailOrigin", { origin: detailOriginText(doc.origin, t) })
+					})] }) : shown === void 0 ? t("noDetail") : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: "plaza-detail-origin-row",
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+							className: "plaza-detail-origin",
+							children: t("detailOrigin", { origin: detailOriginText(shown.origin, t) })
+						}), activeReadme !== null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: "plaza-readme-switch",
+							role: "group",
+							"aria-label": t("readmeLanguage"),
+							children: activeReadme.variants.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+								type: "button",
+								"aria-pressed": readmeLanguage === item.language,
+								title: item.language,
+								onClick: () => chooseReadme(item.language),
+								children: readmeLanguageLabel(item.language)
+							}, item.language))
+						})]
 					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Markdown, {
-						source: doc.markdown,
-						resolveImage: (path$1) => detailImage(doc.document, path$1)
+						source: shown.markdown,
+						resolveLink,
+						resolveImage: (path$1) => selectedVariant === void 0 ? detailImage(shown.document, path$1) : readmeImage(shown.document, path$1)
 					})] })
 				}),
 				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
@@ -34552,6 +34904,7 @@ const zh = {
 	detailOriginLocale: "插件本地化详情",
 	detailOriginReadme: "发布包 README",
 	detailOriginRepository: "代码仓库 README",
+	readmeLanguage: "README 语言",
 	installTrust: "此插件来自第三方索引“{source}”。安装后会以你的用户权限运行，请仅安装你信任的代码。",
 	noSources: "尚未配置索引源",
 	manageSources: "管理来源",
@@ -34642,6 +34995,7 @@ const en = {
 	detailOriginLocale: "Localized plugin details",
 	detailOriginReadme: "Published package README",
 	detailOriginRepository: "Repository README",
+	readmeLanguage: "README language",
 	installTrust: "This plugin comes from the third-party index “{source}”. It will run with your user permissions after installation. Install only code you trust.",
 	noSources: "No index sources configured",
 	manageSources: "Manage sources",

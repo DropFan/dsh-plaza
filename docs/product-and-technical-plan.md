@@ -127,7 +127,7 @@ MVP 沿用官方每页 50 条和“显示更多”。禁止自动无限滚动。
 5. 安装或查看已安装插件操作；
 6. 信任提示。
 
-正文展示 Markdown 详情、图片、版本列表、来源和技术信息。外部链接必须标注 `↗`，只有用户主动点击时才打开浏览器。
+正文展示 Markdown 详情、图片、版本列表、来源和技术信息。外部链接必须标注 `↗`，只有用户主动点击时才打开浏览器。官方详情来源提供多种语言的 README 时，正文上方提供原地语言切换。
 
 详情数据来自：
 
@@ -135,7 +135,7 @@ MVP 沿用官方每页 50 条和“显示更多”。禁止自动无限滚动。
 pluginMarket.readEntryDetail(url, name, version, language)
 ```
 
-详情支持 GitHub Flavored Markdown 和常见 README HTML；HTML 先经过 GitHub 风格白名单净化，脚本、事件属性、内联样式、iframe 和危险 URL 协议不会进入页面。
+详情支持 GitHub Flavored Markdown 和常见 README HTML；HTML 先经过 GitHub 风格白名单净化，脚本、事件属性、内联样式、iframe 和危险 URL 协议不会进入页面。渲染包含 GitHub 风格标题锚点与页内跳转、表格/任务列表/脚注、单波浪删除线、远程和相对图片，以及 `picture` 源与 `img srcset`；相对链接解析到对应仓库页面；多语言 README 的探测与读取由 Plaza 的只读 Host 路由完成，不改变官方详情 API。
 
 ## 7. 安装与管理
 
@@ -183,7 +183,7 @@ Official Host
 
 ### 插件形态
 
-- Host 入口尽量保持轻薄，不新增权威业务状态。
+- Host 入口尽量保持轻薄，不新增权威业务状态；只注册多语言 README 的只读路由，缓存限于短时的请求层。
 - Client 入口注册 Locale、样式和 `plugins.tab`。
 - 使用 `ctx.slots.inject('plugins.tab', ...)`，支持 Slot 晚加载和重载。
 - UI 作为 Host React 树的一部分，不使用 iframe。
