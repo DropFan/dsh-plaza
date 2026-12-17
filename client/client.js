@@ -14491,9 +14491,9 @@ const serializer = (strict, json, $$1, _) => {
 					case "String": return as([type, value.valueOf()], value);
 				}
 				if (json && "toJSON" in value) return pair$1(value.toJSON());
-				const entries = [];
-				const index$2 = as([TYPE, entries], value);
-				for (const key of keys(value)) if (strict || !shouldSkip(typeOf(value[key]))) entries.push([pair$1(key), pair$1(value[key])]);
+				const entries$1 = [];
+				const index$2 = as([TYPE, entries$1], value);
+				for (const key of keys(value)) if (strict || !shouldSkip(typeOf(value[key]))) entries$1.push([pair$1(key), pair$1(value[key])]);
 				return index$2;
 			}
 			case DATE: return as([TYPE, isNaN(value.getTime()) ? EMPTY : value.toISOString()], value);
@@ -14505,15 +14505,15 @@ const serializer = (strict, json, $$1, _) => {
 				}], value);
 			}
 			case MAP: {
-				const entries = [];
-				const index$2 = as([TYPE, entries], value);
-				for (const [key, entry] of value) if (strict || !(shouldSkip(typeOf(key)) || shouldSkip(typeOf(entry)))) entries.push([pair$1(key), pair$1(entry)]);
+				const entries$1 = [];
+				const index$2 = as([TYPE, entries$1], value);
+				for (const [key, entry] of value) if (strict || !(shouldSkip(typeOf(key)) || shouldSkip(typeOf(entry)))) entries$1.push([pair$1(key), pair$1(entry)]);
 				return index$2;
 			}
 			case SET: {
-				const entries = [];
-				const index$2 = as([TYPE, entries], value);
-				for (const entry of value) if (strict || !shouldSkip(typeOf(entry))) entries.push(pair$1(entry));
+				const entries$1 = [];
+				const index$2 = as([TYPE, entries$1], value);
+				for (const entry of value) if (strict || !shouldSkip(typeOf(entry))) entries$1.push(pair$1(entry));
 				return index$2;
 			}
 		}
@@ -33071,6 +33071,1914 @@ function remarkGfm(options) {
 }
 
 //#endregion
+//#region src/client/emoji.ts
+/**
+* Emoji shortcode data from github/gemoji (db/emoji.json).
+*
+* Copyright (c) 2019 GitHub, Inc.
+*
+*
+* Permission is hereby granted, free of charge, to any person
+* obtaining a copy of this software and associated documentation
+* files (the "Software"), to deal in the Software without
+* restriction, including without limitation the rights to use,
+* copy, modify, merge, publish, distribute, sublicense, and/or sell
+* copies of the Software, and to permit persons to whom the
+* Software is furnished to do so, subject to the following
+* conditions:
+*
+* The above copyright notice and this permission notice shall be
+* included in all copies or substantial portions of the Software.
+*
+* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+* OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+* NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+* HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+* WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+* FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+* OTHER DEALINGS IN THE SOFTWARE.
+*/
+const EMOJI_ROWS = `#️⃣ hash
+*️⃣ asterisk
+0️⃣ zero
+1️⃣ one
+2️⃣ two
+3️⃣ three
+4️⃣ four
+5️⃣ five
+6️⃣ six
+7️⃣ seven
+8️⃣ eight
+9️⃣ nine
+©️ copyright
+®️ registered
+‼️ bangbang
+⁉️ interrobang
+™️ tm
+ℹ️ information_source
+↔️ left_right_arrow
+↕️ arrow_up_down
+↖️ arrow_upper_left
+↗️ arrow_upper_right
+↘️ arrow_lower_right
+↙️ arrow_lower_left
+↩️ leftwards_arrow_with_hook
+↪️ arrow_right_hook
+⌚ watch
+⌛ hourglass
+⌨️ keyboard
+⏏️ eject_button
+⏩ fast_forward
+⏪ rewind
+⏫ arrow_double_up
+⏬ arrow_double_down
+⏭️ next_track_button
+⏮️ previous_track_button
+⏯️ play_or_pause_button
+⏰ alarm_clock
+⏱️ stopwatch
+⏲️ timer_clock
+⏳ hourglass_flowing_sand
+⏸️ pause_button
+⏹️ stop_button
+⏺️ record_button
+Ⓜ️ m
+▪️ black_small_square
+▫️ white_small_square
+▶️ arrow_forward
+◀️ arrow_backward
+◻️ white_medium_square
+◼️ black_medium_square
+◽ white_medium_small_square
+◾ black_medium_small_square
+☀️ sunny
+☁️ cloud
+☂️ open_umbrella
+☃️ snowman_with_snow
+☄️ comet
+☎️ phone telephone
+☑️ ballot_box_with_check
+☔ umbrella
+☕ coffee
+☘️ shamrock
+☝️ point_up
+☠️ skull_and_crossbones
+☢️ radioactive
+☣️ biohazard
+☦️ orthodox_cross
+☪️ star_and_crescent
+☮️ peace_symbol
+☯️ yin_yang
+☸️ wheel_of_dharma
+☹️ frowning_face
+☺️ relaxed
+♀️ female_sign
+♂️ male_sign
+♈ aries
+♉ taurus
+♊ gemini
+♋ cancer
+♌ leo
+♍ virgo
+♎ libra
+♏ scorpius
+♐ sagittarius
+♑ capricorn
+♒ aquarius
+♓ pisces
+♟️ chess_pawn
+♠️ spades
+♣️ clubs
+♥️ hearts
+♦️ diamonds
+♨️ hotsprings
+♻️ recycle
+♾️ infinity
+♿ wheelchair
+⚒️ hammer_and_pick
+⚓ anchor
+⚔️ crossed_swords
+⚕️ medical_symbol
+⚖️ balance_scale
+⚗️ alembic
+⚙️ gear
+⚛️ atom_symbol
+⚜️ fleur_de_lis
+⚠️ warning
+⚡ zap
+⚧️ transgender_symbol
+⚪ white_circle
+⚫ black_circle
+⚰️ coffin
+⚱️ funeral_urn
+⚽ soccer
+⚾ baseball
+⛄ snowman
+⛅ partly_sunny
+⛈️ cloud_with_lightning_and_rain
+⛎ ophiuchus
+⛏️ pick
+⛑️ rescue_worker_helmet
+⛓️ chains
+⛔ no_entry
+⛩️ shinto_shrine
+⛪ church
+⛰️ mountain
+⛱️ parasol_on_ground
+⛲ fountain
+⛳ golf
+⛴️ ferry
+⛵ boat sailboat
+⛷️ skier
+⛸️ ice_skate
+⛹️ bouncing_ball_person
+⛹️‍♀️ basketball_woman bouncing_ball_woman
+⛹️‍♂️ basketball_man bouncing_ball_man
+⛺ tent
+⛽ fuelpump
+✂️ scissors
+✅ white_check_mark
+✈️ airplane
+✉️ envelope
+✊ fist fist_raised
+✋ hand raised_hand
+✌️ v
+✍️ writing_hand
+✏️ pencil2
+✒️ black_nib
+✔️ heavy_check_mark
+✖️ heavy_multiplication_x
+✝️ latin_cross
+✡️ star_of_david
+✨ sparkles
+✳️ eight_spoked_asterisk
+✴️ eight_pointed_black_star
+❄️ snowflake
+❇️ sparkle
+❌ x
+❎ negative_squared_cross_mark
+❓ question
+❔ grey_question
+❕ grey_exclamation
+❗ exclamation heavy_exclamation_mark
+❣️ heavy_heart_exclamation
+❤️ heart
+❤️‍🔥 heart_on_fire
+❤️‍🩹 mending_heart
+➕ heavy_plus_sign
+➖ heavy_minus_sign
+➗ heavy_division_sign
+➡️ arrow_right
+➰ curly_loop
+➿ loop
+⤴️ arrow_heading_up
+⤵️ arrow_heading_down
+⬅️ arrow_left
+⬆️ arrow_up
+⬇️ arrow_down
+⬛ black_large_square
+⬜ white_large_square
+⭐ star
+⭕ o
+〰️ wavy_dash
+〽️ part_alternation_mark
+㊗️ congratulations
+㊙️ secret
+🀄 mahjong
+🃏 black_joker
+🅰️ a
+🅱️ b
+🅾️ o2
+🅿️ parking
+🆎 ab
+🆑 cl
+🆒 cool
+🆓 free
+🆔 id
+🆕 new
+🆖 ng
+🆗 ok
+🆘 sos
+🆙 up
+🆚 vs
+🇦🇨 ascension_island
+🇦🇩 andorra
+🇦🇪 united_arab_emirates
+🇦🇫 afghanistan
+🇦🇬 antigua_barbuda
+🇦🇮 anguilla
+🇦🇱 albania
+🇦🇲 armenia
+🇦🇴 angola
+🇦🇶 antarctica
+🇦🇷 argentina
+🇦🇸 american_samoa
+🇦🇹 austria
+🇦🇺 australia
+🇦🇼 aruba
+🇦🇽 aland_islands
+🇦🇿 azerbaijan
+🇧🇦 bosnia_herzegovina
+🇧🇧 barbados
+🇧🇩 bangladesh
+🇧🇪 belgium
+🇧🇫 burkina_faso
+🇧🇬 bulgaria
+🇧🇭 bahrain
+🇧🇮 burundi
+🇧🇯 benin
+🇧🇱 st_barthelemy
+🇧🇲 bermuda
+🇧🇳 brunei
+🇧🇴 bolivia
+🇧🇶 caribbean_netherlands
+🇧🇷 brazil
+🇧🇸 bahamas
+🇧🇹 bhutan
+🇧🇻 bouvet_island
+🇧🇼 botswana
+🇧🇾 belarus
+🇧🇿 belize
+🇨🇦 canada
+🇨🇨 cocos_islands
+🇨🇩 congo_kinshasa
+🇨🇫 central_african_republic
+🇨🇬 congo_brazzaville
+🇨🇭 switzerland
+🇨🇮 cote_divoire
+🇨🇰 cook_islands
+🇨🇱 chile
+🇨🇲 cameroon
+🇨🇳 cn
+🇨🇴 colombia
+🇨🇵 clipperton_island
+🇨🇷 costa_rica
+🇨🇺 cuba
+🇨🇻 cape_verde
+🇨🇼 curacao
+🇨🇽 christmas_island
+🇨🇾 cyprus
+🇨🇿 czech_republic
+🇩🇪 de
+🇩🇬 diego_garcia
+🇩🇯 djibouti
+🇩🇰 denmark
+🇩🇲 dominica
+🇩🇴 dominican_republic
+🇩🇿 algeria
+🇪🇦 ceuta_melilla
+🇪🇨 ecuador
+🇪🇪 estonia
+🇪🇬 egypt
+🇪🇭 western_sahara
+🇪🇷 eritrea
+🇪🇸 es
+🇪🇹 ethiopia
+🇪🇺 eu european_union
+🇫🇮 finland
+🇫🇯 fiji
+🇫🇰 falkland_islands
+🇫🇲 micronesia
+🇫🇴 faroe_islands
+🇫🇷 fr
+🇬🇦 gabon
+🇬🇧 gb uk
+🇬🇩 grenada
+🇬🇪 georgia
+🇬🇫 french_guiana
+🇬🇬 guernsey
+🇬🇭 ghana
+🇬🇮 gibraltar
+🇬🇱 greenland
+🇬🇲 gambia
+🇬🇳 guinea
+🇬🇵 guadeloupe
+🇬🇶 equatorial_guinea
+🇬🇷 greece
+🇬🇸 south_georgia_south_sandwich_islands
+🇬🇹 guatemala
+🇬🇺 guam
+🇬🇼 guinea_bissau
+🇬🇾 guyana
+🇭🇰 hong_kong
+🇭🇲 heard_mcdonald_islands
+🇭🇳 honduras
+🇭🇷 croatia
+🇭🇹 haiti
+🇭🇺 hungary
+🇮🇨 canary_islands
+🇮🇩 indonesia
+🇮🇪 ireland
+🇮🇱 israel
+🇮🇲 isle_of_man
+🇮🇳 india
+🇮🇴 british_indian_ocean_territory
+🇮🇶 iraq
+🇮🇷 iran
+🇮🇸 iceland
+🇮🇹 it
+🇯🇪 jersey
+🇯🇲 jamaica
+🇯🇴 jordan
+🇯🇵 jp
+🇰🇪 kenya
+🇰🇬 kyrgyzstan
+🇰🇭 cambodia
+🇰🇮 kiribati
+🇰🇲 comoros
+🇰🇳 st_kitts_nevis
+🇰🇵 north_korea
+🇰🇷 kr
+🇰🇼 kuwait
+🇰🇾 cayman_islands
+🇰🇿 kazakhstan
+🇱🇦 laos
+🇱🇧 lebanon
+🇱🇨 st_lucia
+🇱🇮 liechtenstein
+🇱🇰 sri_lanka
+🇱🇷 liberia
+🇱🇸 lesotho
+🇱🇹 lithuania
+🇱🇺 luxembourg
+🇱🇻 latvia
+🇱🇾 libya
+🇲🇦 morocco
+🇲🇨 monaco
+🇲🇩 moldova
+🇲🇪 montenegro
+🇲🇫 st_martin
+🇲🇬 madagascar
+🇲🇭 marshall_islands
+🇲🇰 macedonia
+🇲🇱 mali
+🇲🇲 myanmar
+🇲🇳 mongolia
+🇲🇴 macau
+🇲🇵 northern_mariana_islands
+🇲🇶 martinique
+🇲🇷 mauritania
+🇲🇸 montserrat
+🇲🇹 malta
+🇲🇺 mauritius
+🇲🇻 maldives
+🇲🇼 malawi
+🇲🇽 mexico
+🇲🇾 malaysia
+🇲🇿 mozambique
+🇳🇦 namibia
+🇳🇨 new_caledonia
+🇳🇪 niger
+🇳🇫 norfolk_island
+🇳🇬 nigeria
+🇳🇮 nicaragua
+🇳🇱 netherlands
+🇳🇴 norway
+🇳🇵 nepal
+🇳🇷 nauru
+🇳🇺 niue
+🇳🇿 new_zealand
+🇴🇲 oman
+🇵🇦 panama
+🇵🇪 peru
+🇵🇫 french_polynesia
+🇵🇬 papua_new_guinea
+🇵🇭 philippines
+🇵🇰 pakistan
+🇵🇱 poland
+🇵🇲 st_pierre_miquelon
+🇵🇳 pitcairn_islands
+🇵🇷 puerto_rico
+🇵🇸 palestinian_territories
+🇵🇹 portugal
+🇵🇼 palau
+🇵🇾 paraguay
+🇶🇦 qatar
+🇷🇪 reunion
+🇷🇴 romania
+🇷🇸 serbia
+🇷🇺 ru
+🇷🇼 rwanda
+🇸🇦 saudi_arabia
+🇸🇧 solomon_islands
+🇸🇨 seychelles
+🇸🇩 sudan
+🇸🇪 sweden
+🇸🇬 singapore
+🇸🇭 st_helena
+🇸🇮 slovenia
+🇸🇯 svalbard_jan_mayen
+🇸🇰 slovakia
+🇸🇱 sierra_leone
+🇸🇲 san_marino
+🇸🇳 senegal
+🇸🇴 somalia
+🇸🇷 suriname
+🇸🇸 south_sudan
+🇸🇹 sao_tome_principe
+🇸🇻 el_salvador
+🇸🇽 sint_maarten
+🇸🇾 syria
+🇸🇿 swaziland
+🇹🇦 tristan_da_cunha
+🇹🇨 turks_caicos_islands
+🇹🇩 chad
+🇹🇫 french_southern_territories
+🇹🇬 togo
+🇹🇭 thailand
+🇹🇯 tajikistan
+🇹🇰 tokelau
+🇹🇱 timor_leste
+🇹🇲 turkmenistan
+🇹🇳 tunisia
+🇹🇴 tonga
+🇹🇷 tr
+🇹🇹 trinidad_tobago
+🇹🇻 tuvalu
+🇹🇼 taiwan
+🇹🇿 tanzania
+🇺🇦 ukraine
+🇺🇬 uganda
+🇺🇲 us_outlying_islands
+🇺🇳 united_nations
+🇺🇸 us
+🇺🇾 uruguay
+🇺🇿 uzbekistan
+🇻🇦 vatican_city
+🇻🇨 st_vincent_grenadines
+🇻🇪 venezuela
+🇻🇬 british_virgin_islands
+🇻🇮 us_virgin_islands
+🇻🇳 vietnam
+🇻🇺 vanuatu
+🇼🇫 wallis_futuna
+🇼🇸 samoa
+🇽🇰 kosovo
+🇾🇪 yemen
+🇾🇹 mayotte
+🇿🇦 south_africa
+🇿🇲 zambia
+🇿🇼 zimbabwe
+🈁 koko
+🈂️ sa
+🈚 u7121
+🈯 u6307
+🈲 u7981
+🈳 u7a7a
+🈴 u5408
+🈵 u6e80
+🈶 u6709
+🈷️ u6708
+🈸 u7533
+🈹 u5272
+🈺 u55b6
+🉐 ideograph_advantage
+🉑 accept
+🌀 cyclone
+🌁 foggy
+🌂 closed_umbrella
+🌃 night_with_stars
+🌄 sunrise_over_mountains
+🌅 sunrise
+🌆 city_sunset
+🌇 city_sunrise
+🌈 rainbow
+🌉 bridge_at_night
+🌊 ocean
+🌋 volcano
+🌌 milky_way
+🌍 earth_africa
+🌎 earth_americas
+🌏 earth_asia
+🌐 globe_with_meridians
+🌑 new_moon
+🌒 waxing_crescent_moon
+🌓 first_quarter_moon
+🌔 moon waxing_gibbous_moon
+🌕 full_moon
+🌖 waning_gibbous_moon
+🌗 last_quarter_moon
+🌘 waning_crescent_moon
+🌙 crescent_moon
+🌚 new_moon_with_face
+🌛 first_quarter_moon_with_face
+🌜 last_quarter_moon_with_face
+🌝 full_moon_with_face
+🌞 sun_with_face
+🌟 star2
+🌠 stars
+🌡️ thermometer
+🌤️ sun_behind_small_cloud
+🌥️ sun_behind_large_cloud
+🌦️ sun_behind_rain_cloud
+🌧️ cloud_with_rain
+🌨️ cloud_with_snow
+🌩️ cloud_with_lightning
+🌪️ tornado
+🌫️ fog
+🌬️ wind_face
+🌭 hotdog
+🌮 taco
+🌯 burrito
+🌰 chestnut
+🌱 seedling
+🌲 evergreen_tree
+🌳 deciduous_tree
+🌴 palm_tree
+🌵 cactus
+🌶️ hot_pepper
+🌷 tulip
+🌸 cherry_blossom
+🌹 rose
+🌺 hibiscus
+🌻 sunflower
+🌼 blossom
+🌽 corn
+🌾 ear_of_rice
+🌿 herb
+🍀 four_leaf_clover
+🍁 maple_leaf
+🍂 fallen_leaf
+🍃 leaves
+🍄 mushroom
+🍅 tomato
+🍆 eggplant
+🍇 grapes
+🍈 melon
+🍉 watermelon
+🍊 mandarin orange tangerine
+🍋 lemon
+🍌 banana
+🍍 pineapple
+🍎 apple
+🍏 green_apple
+🍐 pear
+🍑 peach
+🍒 cherries
+🍓 strawberry
+🍔 hamburger
+🍕 pizza
+🍖 meat_on_bone
+🍗 poultry_leg
+🍘 rice_cracker
+🍙 rice_ball
+🍚 rice
+🍛 curry
+🍜 ramen
+🍝 spaghetti
+🍞 bread
+🍟 fries
+🍠 sweet_potato
+🍡 dango
+🍢 oden
+🍣 sushi
+🍤 fried_shrimp
+🍥 fish_cake
+🍦 icecream
+🍧 shaved_ice
+🍨 ice_cream
+🍩 doughnut
+🍪 cookie
+🍫 chocolate_bar
+🍬 candy
+🍭 lollipop
+🍮 custard
+🍯 honey_pot
+🍰 cake
+🍱 bento
+🍲 stew
+🍳 fried_egg
+🍴 fork_and_knife
+🍵 tea
+🍶 sake
+🍷 wine_glass
+🍸 cocktail
+🍹 tropical_drink
+🍺 beer
+🍻 beers
+🍼 baby_bottle
+🍽️ plate_with_cutlery
+🍾 champagne
+🍿 popcorn
+🎀 ribbon
+🎁 gift
+🎂 birthday
+🎃 jack_o_lantern
+🎄 christmas_tree
+🎅 santa
+🎆 fireworks
+🎇 sparkler
+🎈 balloon
+🎉 tada
+🎊 confetti_ball
+🎋 tanabata_tree
+🎌 crossed_flags
+🎍 bamboo
+🎎 dolls
+🎏 flags
+🎐 wind_chime
+🎑 rice_scene
+🎒 school_satchel
+🎓 mortar_board
+🎖️ medal_military
+🎗️ reminder_ribbon
+🎙️ studio_microphone
+🎚️ level_slider
+🎛️ control_knobs
+🎞️ film_strip
+🎟️ tickets
+🎠 carousel_horse
+🎡 ferris_wheel
+🎢 roller_coaster
+🎣 fishing_pole_and_fish
+🎤 microphone
+🎥 movie_camera
+🎦 cinema
+🎧 headphones
+🎨 art
+🎩 tophat
+🎪 circus_tent
+🎫 ticket
+🎬 clapper
+🎭 performing_arts
+🎮 video_game
+🎯 dart
+🎰 slot_machine
+🎱 8ball
+🎲 game_die
+🎳 bowling
+🎴 flower_playing_cards
+🎵 musical_note
+🎶 notes
+🎷 saxophone
+🎸 guitar
+🎹 musical_keyboard
+🎺 trumpet
+🎻 violin
+🎼 musical_score
+🎽 running_shirt_with_sash
+🎾 tennis
+🎿 ski
+🏀 basketball
+🏁 checkered_flag
+🏂 snowboarder
+🏃 runner running
+🏃‍♀️ running_woman
+🏃‍♂️ running_man
+🏄 surfer
+🏄‍♀️ surfing_woman
+🏄‍♂️ surfing_man
+🏅 medal_sports
+🏆 trophy
+🏇 horse_racing
+🏈 football
+🏉 rugby_football
+🏊 swimmer
+🏊‍♀️ swimming_woman
+🏊‍♂️ swimming_man
+🏋️ weight_lifting
+🏋️‍♀️ weight_lifting_woman
+🏋️‍♂️ weight_lifting_man
+🏌️ golfing
+🏌️‍♀️ golfing_woman
+🏌️‍♂️ golfing_man
+🏍️ motorcycle
+🏎️ racing_car
+🏏 cricket_game
+🏐 volleyball
+🏑 field_hockey
+🏒 ice_hockey
+🏓 ping_pong
+🏔️ mountain_snow
+🏕️ camping
+🏖️ beach_umbrella
+🏗️ building_construction
+🏘️ houses
+🏙️ cityscape
+🏚️ derelict_house
+🏛️ classical_building
+🏜️ desert
+🏝️ desert_island
+🏞️ national_park
+🏟️ stadium
+🏠 house
+🏡 house_with_garden
+🏢 office
+🏣 post_office
+🏤 european_post_office
+🏥 hospital
+🏦 bank
+🏧 atm
+🏨 hotel
+🏩 love_hotel
+🏪 convenience_store
+🏫 school
+🏬 department_store
+🏭 factory
+🏮 izakaya_lantern lantern
+🏯 japanese_castle
+🏰 european_castle
+🏳️ white_flag
+🏳️‍⚧️ transgender_flag
+🏳️‍🌈 rainbow_flag
+🏴 black_flag
+🏴‍☠️ pirate_flag
+🏴󠁧󠁢󠁥󠁮󠁧󠁿 england
+🏴󠁧󠁢󠁳󠁣󠁴󠁿 scotland
+🏴󠁧󠁢󠁷󠁬󠁳󠁿 wales
+🏵️ rosette
+🏷️ label
+🏸 badminton
+🏹 bow_and_arrow
+🏺 amphora
+🐀 rat
+🐁 mouse2
+🐂 ox
+🐃 water_buffalo
+🐄 cow2
+🐅 tiger2
+🐆 leopard
+🐇 rabbit2
+🐈 cat2
+🐈‍⬛ black_cat
+🐉 dragon
+🐊 crocodile
+🐋 whale2
+🐌 snail
+🐍 snake
+🐎 racehorse
+🐏 ram
+🐐 goat
+🐑 sheep
+🐒 monkey
+🐓 rooster
+🐔 chicken
+🐕 dog2
+🐕‍🦺 service_dog
+🐖 pig2
+🐗 boar
+🐘 elephant
+🐙 octopus
+🐚 shell
+🐛 bug
+🐜 ant
+🐝 bee honeybee
+🐞 lady_beetle
+🐟 fish
+🐠 tropical_fish
+🐡 blowfish
+🐢 turtle
+🐣 hatching_chick
+🐤 baby_chick
+🐥 hatched_chick
+🐦 bird
+🐦‍⬛ black_bird
+🐧 penguin
+🐨 koala
+🐩 poodle
+🐪 dromedary_camel
+🐫 camel
+🐬 dolphin flipper
+🐭 mouse
+🐮 cow
+🐯 tiger
+🐰 rabbit
+🐱 cat
+🐲 dragon_face
+🐳 whale
+🐴 horse
+🐵 monkey_face
+🐶 dog
+🐷 pig
+🐸 frog
+🐹 hamster
+🐺 wolf
+🐻 bear
+🐻‍❄️ polar_bear
+🐼 panda_face
+🐽 pig_nose
+🐾 feet paw_prints
+🐿️ chipmunk
+👀 eyes
+👁️ eye
+👁️‍🗨️ eye_speech_bubble
+👂 ear
+👃 nose
+👄 lips
+👅 tongue
+👆 point_up_2
+👇 point_down
+👈 point_left
+👉 point_right
+👊 facepunch fist_oncoming punch
+👋 wave
+👌 ok_hand
+👍 +1 thumbsup
+👎 -1 thumbsdown
+👏 clap
+👐 open_hands
+👑 crown
+👒 womans_hat
+👓 eyeglasses
+👔 necktie
+👕 shirt tshirt
+👖 jeans
+👗 dress
+👘 kimono
+👙 bikini
+👚 womans_clothes
+👛 purse
+👜 handbag
+👝 pouch
+👞 mans_shoe shoe
+👟 athletic_shoe
+👠 high_heel
+👡 sandal
+👢 boot
+👣 footprints
+👤 bust_in_silhouette
+👥 busts_in_silhouette
+👦 boy
+👧 girl
+👨 man
+👨‍⚕️ man_health_worker
+👨‍⚖️ man_judge
+👨‍✈️ man_pilot
+👨‍❤️‍👨 couple_with_heart_man_man
+👨‍❤️‍💋‍👨 couplekiss_man_man
+👨‍🌾 man_farmer
+👨‍🍳 man_cook
+👨‍🍼 man_feeding_baby
+👨‍🎓 man_student
+👨‍🎤 man_singer
+👨‍🎨 man_artist
+👨‍🏫 man_teacher
+👨‍🏭 man_factory_worker
+👨‍👦 family_man_boy
+👨‍👦‍👦 family_man_boy_boy
+👨‍👧 family_man_girl
+👨‍👧‍👦 family_man_girl_boy
+👨‍👧‍👧 family_man_girl_girl
+👨‍👨‍👦 family_man_man_boy
+👨‍👨‍👦‍👦 family_man_man_boy_boy
+👨‍👨‍👧 family_man_man_girl
+👨‍👨‍👧‍👦 family_man_man_girl_boy
+👨‍👨‍👧‍👧 family_man_man_girl_girl
+👨‍👩‍👦 family_man_woman_boy
+👨‍👩‍👦‍👦 family_man_woman_boy_boy
+👨‍👩‍👧 family_man_woman_girl
+👨‍👩‍👧‍👦 family_man_woman_girl_boy
+👨‍👩‍👧‍👧 family_man_woman_girl_girl
+👨‍💻 man_technologist
+👨‍💼 man_office_worker
+👨‍🔧 man_mechanic
+👨‍🔬 man_scientist
+👨‍🚀 man_astronaut
+👨‍🚒 man_firefighter
+👨‍🦯 man_with_probing_cane
+👨‍🦰 red_haired_man
+👨‍🦱 curly_haired_man
+👨‍🦲 bald_man
+👨‍🦳 white_haired_man
+👨‍🦼 man_in_motorized_wheelchair
+👨‍🦽 man_in_manual_wheelchair
+👩 woman
+👩‍⚕️ woman_health_worker
+👩‍⚖️ woman_judge
+👩‍✈️ woman_pilot
+👩‍❤️‍👨 couple_with_heart_woman_man
+👩‍❤️‍👩 couple_with_heart_woman_woman
+👩‍❤️‍💋‍👨 couplekiss_man_woman
+👩‍❤️‍💋‍👩 couplekiss_woman_woman
+👩‍🌾 woman_farmer
+👩‍🍳 woman_cook
+👩‍🍼 woman_feeding_baby
+👩‍🎓 woman_student
+👩‍🎤 woman_singer
+👩‍🎨 woman_artist
+👩‍🏫 woman_teacher
+👩‍🏭 woman_factory_worker
+👩‍👦 family_woman_boy
+👩‍👦‍👦 family_woman_boy_boy
+👩‍👧 family_woman_girl
+👩‍👧‍👦 family_woman_girl_boy
+👩‍👧‍👧 family_woman_girl_girl
+👩‍👩‍👦 family_woman_woman_boy
+👩‍👩‍👦‍👦 family_woman_woman_boy_boy
+👩‍👩‍👧 family_woman_woman_girl
+👩‍👩‍👧‍👦 family_woman_woman_girl_boy
+👩‍👩‍👧‍👧 family_woman_woman_girl_girl
+👩‍💻 woman_technologist
+👩‍💼 woman_office_worker
+👩‍🔧 woman_mechanic
+👩‍🔬 woman_scientist
+👩‍🚀 woman_astronaut
+👩‍🚒 woman_firefighter
+👩‍🦯 woman_with_probing_cane
+👩‍🦰 red_haired_woman
+👩‍🦱 curly_haired_woman
+👩‍🦲 bald_woman
+👩‍🦳 white_haired_woman
+👩‍🦼 woman_in_motorized_wheelchair
+👩‍🦽 woman_in_manual_wheelchair
+👪 family
+👫 couple
+👬 two_men_holding_hands
+👭 two_women_holding_hands
+👮 cop police_officer
+👮‍♀️ policewoman
+👮‍♂️ policeman
+👯 dancers
+👯‍♀️ dancing_women
+👯‍♂️ dancing_men
+👰 person_with_veil
+👰‍♀️ bride_with_veil woman_with_veil
+👰‍♂️ man_with_veil
+👱 blond_haired_person
+👱‍♀️ blond_haired_woman blonde_woman
+👱‍♂️ blond_haired_man
+👲 man_with_gua_pi_mao
+👳 person_with_turban
+👳‍♀️ woman_with_turban
+👳‍♂️ man_with_turban
+👴 older_man
+👵 older_woman
+👶 baby
+👷 construction_worker
+👷‍♀️ construction_worker_woman
+👷‍♂️ construction_worker_man
+👸 princess
+👹 japanese_ogre
+👺 japanese_goblin
+👻 ghost
+👼 angel
+👽 alien
+👾 space_invader
+👿 imp
+💀 skull
+💁 information_desk_person tipping_hand_person
+💁‍♀️ sassy_woman tipping_hand_woman
+💁‍♂️ sassy_man tipping_hand_man
+💂 guard
+💂‍♀️ guardswoman
+💂‍♂️ guardsman
+💃 dancer woman_dancing
+💄 lipstick
+💅 nail_care
+💆 massage
+💆‍♀️ massage_woman
+💆‍♂️ massage_man
+💇 haircut
+💇‍♀️ haircut_woman
+💇‍♂️ haircut_man
+💈 barber
+💉 syringe
+💊 pill
+💋 kiss
+💌 love_letter
+💍 ring
+💎 gem
+💏 couplekiss
+💐 bouquet
+💑 couple_with_heart
+💒 wedding
+💓 heartbeat
+💔 broken_heart
+💕 two_hearts
+💖 sparkling_heart
+💗 heartpulse
+💘 cupid
+💙 blue_heart
+💚 green_heart
+💛 yellow_heart
+💜 purple_heart
+💝 gift_heart
+💞 revolving_hearts
+💟 heart_decoration
+💠 diamond_shape_with_a_dot_inside
+💡 bulb
+💢 anger
+💣 bomb
+💤 zzz
+💥 boom collision
+💦 sweat_drops
+💧 droplet
+💨 dash
+💩 hankey poop shit
+💪 muscle
+💫 dizzy
+💬 speech_balloon
+💭 thought_balloon
+💮 white_flower
+💯 100
+💰 moneybag
+💱 currency_exchange
+💲 heavy_dollar_sign
+💳 credit_card
+💴 yen
+💵 dollar
+💶 euro
+💷 pound
+💸 money_with_wings
+💹 chart
+💺 seat
+💻 computer
+💼 briefcase
+💽 minidisc
+💾 floppy_disk
+💿 cd
+📀 dvd
+📁 file_folder
+📂 open_file_folder
+📃 page_with_curl
+📄 page_facing_up
+📅 date
+📆 calendar
+📇 card_index
+📈 chart_with_upwards_trend
+📉 chart_with_downwards_trend
+📊 bar_chart
+📋 clipboard
+📌 pushpin
+📍 round_pushpin
+📎 paperclip
+📏 straight_ruler
+📐 triangular_ruler
+📑 bookmark_tabs
+📒 ledger
+📓 notebook
+📔 notebook_with_decorative_cover
+📕 closed_book
+📖 book open_book
+📗 green_book
+📘 blue_book
+📙 orange_book
+📚 books
+📛 name_badge
+📜 scroll
+📝 memo pencil
+📞 telephone_receiver
+📟 pager
+📠 fax
+📡 satellite
+📢 loudspeaker
+📣 mega
+📤 outbox_tray
+📥 inbox_tray
+📦 package
+📧 e-mail email
+📨 incoming_envelope
+📩 envelope_with_arrow
+📪 mailbox_closed
+📫 mailbox
+📬 mailbox_with_mail
+📭 mailbox_with_no_mail
+📮 postbox
+📯 postal_horn
+📰 newspaper
+📱 iphone
+📲 calling
+📳 vibration_mode
+📴 mobile_phone_off
+📵 no_mobile_phones
+📶 signal_strength
+📷 camera
+📸 camera_flash
+📹 video_camera
+📺 tv
+📻 radio
+📼 vhs
+📽️ film_projector
+📿 prayer_beads
+🔀 twisted_rightwards_arrows
+🔁 repeat
+🔂 repeat_one
+🔃 arrows_clockwise
+🔄 arrows_counterclockwise
+🔅 low_brightness
+🔆 high_brightness
+🔇 mute
+🔈 speaker
+🔉 sound
+🔊 loud_sound
+🔋 battery
+🔌 electric_plug
+🔍 mag
+🔎 mag_right
+🔏 lock_with_ink_pen
+🔐 closed_lock_with_key
+🔑 key
+🔒 lock
+🔓 unlock
+🔔 bell
+🔕 no_bell
+🔖 bookmark
+🔗 link
+🔘 radio_button
+🔙 back
+🔚 end
+🔛 on
+🔜 soon
+🔝 top
+🔞 underage
+🔟 keycap_ten
+🔠 capital_abcd
+🔡 abcd
+🔢 1234
+🔣 symbols
+🔤 abc
+🔥 fire
+🔦 flashlight
+🔧 wrench
+🔨 hammer
+🔩 nut_and_bolt
+🔪 hocho knife
+🔫 gun
+🔬 microscope
+🔭 telescope
+🔮 crystal_ball
+🔯 six_pointed_star
+🔰 beginner
+🔱 trident
+🔲 black_square_button
+🔳 white_square_button
+🔴 red_circle
+🔵 large_blue_circle
+🔶 large_orange_diamond
+🔷 large_blue_diamond
+🔸 small_orange_diamond
+🔹 small_blue_diamond
+🔺 small_red_triangle
+🔻 small_red_triangle_down
+🔼 arrow_up_small
+🔽 arrow_down_small
+🕉️ om
+🕊️ dove
+🕋 kaaba
+🕌 mosque
+🕍 synagogue
+🕎 menorah
+🕐 clock1
+🕑 clock2
+🕒 clock3
+🕓 clock4
+🕔 clock5
+🕕 clock6
+🕖 clock7
+🕗 clock8
+🕘 clock9
+🕙 clock10
+🕚 clock11
+🕛 clock12
+🕜 clock130
+🕝 clock230
+🕞 clock330
+🕟 clock430
+🕠 clock530
+🕡 clock630
+🕢 clock730
+🕣 clock830
+🕤 clock930
+🕥 clock1030
+🕦 clock1130
+🕧 clock1230
+🕯️ candle
+🕰️ mantelpiece_clock
+🕳️ hole
+🕴️ business_suit_levitating
+🕵️ detective
+🕵️‍♀️ female_detective
+🕵️‍♂️ male_detective
+🕶️ dark_sunglasses
+🕷️ spider
+🕸️ spider_web
+🕹️ joystick
+🕺 man_dancing
+🖇️ paperclips
+🖊️ pen
+🖋️ fountain_pen
+🖌️ paintbrush
+🖍️ crayon
+🖐️ raised_hand_with_fingers_splayed
+🖕 fu middle_finger
+🖖 vulcan_salute
+🖤 black_heart
+🖥️ desktop_computer
+🖨️ printer
+🖱️ computer_mouse
+🖲️ trackball
+🖼️ framed_picture
+🗂️ card_index_dividers
+🗃️ card_file_box
+🗄️ file_cabinet
+🗑️ wastebasket
+🗒️ spiral_notepad
+🗓️ spiral_calendar
+🗜️ clamp
+🗝️ old_key
+🗞️ newspaper_roll
+🗡️ dagger
+🗣️ speaking_head
+🗨️ left_speech_bubble
+🗯️ right_anger_bubble
+🗳️ ballot_box
+🗺️ world_map
+🗻 mount_fuji
+🗼 tokyo_tower
+🗽 statue_of_liberty
+🗾 japan
+🗿 moyai
+😀 grinning
+😁 grin
+😂 joy
+😃 smiley
+😄 smile
+😅 sweat_smile
+😆 laughing satisfied
+😇 innocent
+😈 smiling_imp
+😉 wink
+😊 blush
+😋 yum
+😌 relieved
+😍 heart_eyes
+😎 sunglasses
+😏 smirk
+😐 neutral_face
+😑 expressionless
+😒 unamused
+😓 sweat
+😔 pensive
+😕 confused
+😖 confounded
+😗 kissing
+😘 kissing_heart
+😙 kissing_smiling_eyes
+😚 kissing_closed_eyes
+😛 stuck_out_tongue
+😜 stuck_out_tongue_winking_eye
+😝 stuck_out_tongue_closed_eyes
+😞 disappointed
+😟 worried
+😠 angry
+😡 pout rage
+😢 cry
+😣 persevere
+😤 triumph
+😥 disappointed_relieved
+😦 frowning
+😧 anguished
+😨 fearful
+😩 weary
+😪 sleepy
+😫 tired_face
+😬 grimacing
+😭 sob
+😮 open_mouth
+😮‍💨 face_exhaling
+😯 hushed
+😰 cold_sweat
+😱 scream
+😲 astonished
+😳 flushed
+😴 sleeping
+😵 dizzy_face
+😵‍💫 face_with_spiral_eyes
+😶 no_mouth
+😶‍🌫️ face_in_clouds
+😷 mask
+😸 smile_cat
+😹 joy_cat
+😺 smiley_cat
+😻 heart_eyes_cat
+😼 smirk_cat
+😽 kissing_cat
+😾 pouting_cat
+😿 crying_cat_face
+🙀 scream_cat
+🙁 slightly_frowning_face
+🙂 slightly_smiling_face
+🙃 upside_down_face
+🙄 roll_eyes
+🙅 no_good
+🙅‍♀️ ng_woman no_good_woman
+🙅‍♂️ ng_man no_good_man
+🙆 ok_person
+🙆‍♀️ ok_woman
+🙆‍♂️ ok_man
+🙇 bow
+🙇‍♀️ bowing_woman
+🙇‍♂️ bowing_man
+🙈 see_no_evil
+🙉 hear_no_evil
+🙊 speak_no_evil
+🙋 raising_hand
+🙋‍♀️ raising_hand_woman
+🙋‍♂️ raising_hand_man
+🙌 raised_hands
+🙍 frowning_person
+🙍‍♀️ frowning_woman
+🙍‍♂️ frowning_man
+🙎 pouting_face
+🙎‍♀️ pouting_woman
+🙎‍♂️ pouting_man
+🙏 pray
+🚀 rocket
+🚁 helicopter
+🚂 steam_locomotive
+🚃 railway_car
+🚄 bullettrain_side
+🚅 bullettrain_front
+🚆 train2
+🚇 metro
+🚈 light_rail
+🚉 station
+🚊 tram
+🚋 train
+🚌 bus
+🚍 oncoming_bus
+🚎 trolleybus
+🚏 busstop
+🚐 minibus
+🚑 ambulance
+🚒 fire_engine
+🚓 police_car
+🚔 oncoming_police_car
+🚕 taxi
+🚖 oncoming_taxi
+🚗 car red_car
+🚘 oncoming_automobile
+🚙 blue_car
+🚚 truck
+🚛 articulated_lorry
+🚜 tractor
+🚝 monorail
+🚞 mountain_railway
+🚟 suspension_railway
+🚠 mountain_cableway
+🚡 aerial_tramway
+🚢 ship
+🚣 rowboat
+🚣‍♀️ rowing_woman
+🚣‍♂️ rowing_man
+🚤 speedboat
+🚥 traffic_light
+🚦 vertical_traffic_light
+🚧 construction
+🚨 rotating_light
+🚩 triangular_flag_on_post
+🚪 door
+🚫 no_entry_sign
+🚬 smoking
+🚭 no_smoking
+🚮 put_litter_in_its_place
+🚯 do_not_litter
+🚰 potable_water
+🚱 non-potable_water
+🚲 bike
+🚳 no_bicycles
+🚴 bicyclist
+🚴‍♀️ biking_woman
+🚴‍♂️ biking_man
+🚵 mountain_bicyclist
+🚵‍♀️ mountain_biking_woman
+🚵‍♂️ mountain_biking_man
+🚶 walking
+🚶‍♀️ walking_woman
+🚶‍♂️ walking_man
+🚷 no_pedestrians
+🚸 children_crossing
+🚹 mens
+🚺 womens
+🚻 restroom
+🚼 baby_symbol
+🚽 toilet
+🚾 wc
+🚿 shower
+🛀 bath
+🛁 bathtub
+🛂 passport_control
+🛃 customs
+🛄 baggage_claim
+🛅 left_luggage
+🛋️ couch_and_lamp
+🛌 sleeping_bed
+🛍️ shopping
+🛎️ bellhop_bell
+🛏️ bed
+🛐 place_of_worship
+🛑 stop_sign
+🛒 shopping_cart
+🛕 hindu_temple
+🛖 hut
+🛗 elevator
+🛜 wireless
+🛝 playground_slide
+🛞 wheel
+🛟 ring_buoy
+🛠️ hammer_and_wrench
+🛡️ shield
+🛢️ oil_drum
+🛣️ motorway
+🛤️ railway_track
+🛥️ motor_boat
+🛩️ small_airplane
+🛫 flight_departure
+🛬 flight_arrival
+🛰️ artificial_satellite
+🛳️ passenger_ship
+🛴 kick_scooter
+🛵 motor_scooter
+🛶 canoe
+🛷 sled
+🛸 flying_saucer
+🛹 skateboard
+🛺 auto_rickshaw
+🛻 pickup_truck
+🛼 roller_skate
+🟠 orange_circle
+🟡 yellow_circle
+🟢 green_circle
+🟣 purple_circle
+🟤 brown_circle
+🟥 red_square
+🟦 blue_square
+🟧 orange_square
+🟨 yellow_square
+🟩 green_square
+🟪 purple_square
+🟫 brown_square
+🟰 heavy_equals_sign
+🤌 pinched_fingers
+🤍 white_heart
+🤎 brown_heart
+🤏 pinching_hand
+🤐 zipper_mouth_face
+🤑 money_mouth_face
+🤒 face_with_thermometer
+🤓 nerd_face
+🤔 thinking
+🤕 face_with_head_bandage
+🤖 robot
+🤗 hugs
+🤘 metal
+🤙 call_me_hand
+🤚 raised_back_of_hand
+🤛 fist_left
+🤜 fist_right
+🤝 handshake
+🤞 crossed_fingers
+🤟 love_you_gesture
+🤠 cowboy_hat_face
+🤡 clown_face
+🤢 nauseated_face
+🤣 rofl
+🤤 drooling_face
+🤥 lying_face
+🤦 facepalm
+🤦‍♀️ woman_facepalming
+🤦‍♂️ man_facepalming
+🤧 sneezing_face
+🤨 raised_eyebrow
+🤩 star_struck
+🤪 zany_face
+🤫 shushing_face
+🤬 cursing_face
+🤭 hand_over_mouth
+🤮 vomiting_face
+🤯 exploding_head
+🤰 pregnant_woman
+🤱 breast_feeding
+🤲 palms_up_together
+🤳 selfie
+🤴 prince
+🤵 person_in_tuxedo
+🤵‍♀️ woman_in_tuxedo
+🤵‍♂️ man_in_tuxedo
+🤶 mrs_claus
+🤷 shrug
+🤷‍♀️ woman_shrugging
+🤷‍♂️ man_shrugging
+🤸 cartwheeling
+🤸‍♀️ woman_cartwheeling
+🤸‍♂️ man_cartwheeling
+🤹 juggling_person
+🤹‍♀️ woman_juggling
+🤹‍♂️ man_juggling
+🤺 person_fencing
+🤼 wrestling
+🤼‍♀️ women_wrestling
+🤼‍♂️ men_wrestling
+🤽 water_polo
+🤽‍♀️ woman_playing_water_polo
+🤽‍♂️ man_playing_water_polo
+🤾 handball_person
+🤾‍♀️ woman_playing_handball
+🤾‍♂️ man_playing_handball
+🤿 diving_mask
+🥀 wilted_flower
+🥁 drum
+🥂 clinking_glasses
+🥃 tumbler_glass
+🥄 spoon
+🥅 goal_net
+🥇 1st_place_medal
+🥈 2nd_place_medal
+🥉 3rd_place_medal
+🥊 boxing_glove
+🥋 martial_arts_uniform
+🥌 curling_stone
+🥍 lacrosse
+🥎 softball
+🥏 flying_disc
+🥐 croissant
+🥑 avocado
+🥒 cucumber
+🥓 bacon
+🥔 potato
+🥕 carrot
+🥖 baguette_bread
+🥗 green_salad
+🥘 shallow_pan_of_food
+🥙 stuffed_flatbread
+🥚 egg
+🥛 milk_glass
+🥜 peanuts
+🥝 kiwi_fruit
+🥞 pancakes
+🥟 dumpling
+🥠 fortune_cookie
+🥡 takeout_box
+🥢 chopsticks
+🥣 bowl_with_spoon
+🥤 cup_with_straw
+🥥 coconut
+🥦 broccoli
+🥧 pie
+🥨 pretzel
+🥩 cut_of_meat
+🥪 sandwich
+🥫 canned_food
+🥬 leafy_green
+🥭 mango
+🥮 moon_cake
+🥯 bagel
+🥰 smiling_face_with_three_hearts
+🥱 yawning_face
+🥲 smiling_face_with_tear
+🥳 partying_face
+🥴 woozy_face
+🥵 hot_face
+🥶 cold_face
+🥷 ninja
+🥸 disguised_face
+🥹 face_holding_back_tears
+🥺 pleading_face
+🥻 sari
+🥼 lab_coat
+🥽 goggles
+🥾 hiking_boot
+🥿 flat_shoe
+🦀 crab
+🦁 lion
+🦂 scorpion
+🦃 turkey
+🦄 unicorn
+🦅 eagle
+🦆 duck
+🦇 bat
+🦈 shark
+🦉 owl
+🦊 fox_face
+🦋 butterfly
+🦌 deer
+🦍 gorilla
+🦎 lizard
+🦏 rhinoceros
+🦐 shrimp
+🦑 squid
+🦒 giraffe
+🦓 zebra
+🦔 hedgehog
+🦕 sauropod
+🦖 t-rex
+🦗 cricket
+🦘 kangaroo
+🦙 llama
+🦚 peacock
+🦛 hippopotamus
+🦜 parrot
+🦝 raccoon
+🦞 lobster
+🦟 mosquito
+🦠 microbe
+🦡 badger
+🦢 swan
+🦣 mammoth
+🦤 dodo
+🦥 sloth
+🦦 otter
+🦧 orangutan
+🦨 skunk
+🦩 flamingo
+🦪 oyster
+🦫 beaver
+🦬 bison
+🦭 seal
+🦮 guide_dog
+🦯 probing_cane
+🦴 bone
+🦵 leg
+🦶 foot
+🦷 tooth
+🦸 superhero
+🦸‍♀️ superhero_woman
+🦸‍♂️ superhero_man
+🦹 supervillain
+🦹‍♀️ supervillain_woman
+🦹‍♂️ supervillain_man
+🦺 safety_vest
+🦻 ear_with_hearing_aid
+🦼 motorized_wheelchair
+🦽 manual_wheelchair
+🦾 mechanical_arm
+🦿 mechanical_leg
+🧀 cheese
+🧁 cupcake
+🧂 salt
+🧃 beverage_box
+🧄 garlic
+🧅 onion
+🧆 falafel
+🧇 waffle
+🧈 butter
+🧉 mate
+🧊 ice_cube
+🧋 bubble_tea
+🧌 troll
+🧍 standing_person
+🧍‍♀️ standing_woman
+🧍‍♂️ standing_man
+🧎 kneeling_person
+🧎‍♀️ kneeling_woman
+🧎‍♂️ kneeling_man
+🧏 deaf_person
+🧏‍♀️ deaf_woman
+🧏‍♂️ deaf_man
+🧐 monocle_face
+🧑 adult
+🧑‍⚕️ health_worker
+🧑‍⚖️ judge
+🧑‍✈️ pilot
+🧑‍🌾 farmer
+🧑‍🍳 cook
+🧑‍🍼 person_feeding_baby
+🧑‍🎄 mx_claus
+🧑‍🎓 student
+🧑‍🎤 singer
+🧑‍🎨 artist
+🧑‍🏫 teacher
+🧑‍🏭 factory_worker
+🧑‍💻 technologist
+🧑‍💼 office_worker
+🧑‍🔧 mechanic
+🧑‍🔬 scientist
+🧑‍🚀 astronaut
+🧑‍🚒 firefighter
+🧑‍🤝‍🧑 people_holding_hands
+🧑‍🦯 person_with_probing_cane
+🧑‍🦰 person_red_hair
+🧑‍🦱 person_curly_hair
+🧑‍🦲 person_bald
+🧑‍🦳 person_white_hair
+🧑‍🦼 person_in_motorized_wheelchair
+🧑‍🦽 person_in_manual_wheelchair
+🧒 child
+🧓 older_adult
+🧔 bearded_person
+🧔‍♀️ woman_beard
+🧔‍♂️ man_beard
+🧕 woman_with_headscarf
+🧖 sauna_person
+🧖‍♀️ sauna_woman
+🧖‍♂️ sauna_man
+🧗 climbing
+🧗‍♀️ climbing_woman
+🧗‍♂️ climbing_man
+🧘 lotus_position
+🧘‍♀️ lotus_position_woman
+🧘‍♂️ lotus_position_man
+🧙 mage
+🧙‍♀️ mage_woman
+🧙‍♂️ mage_man
+🧚 fairy
+🧚‍♀️ fairy_woman
+🧚‍♂️ fairy_man
+🧛 vampire
+🧛‍♀️ vampire_woman
+🧛‍♂️ vampire_man
+🧜 merperson
+🧜‍♀️ mermaid
+🧜‍♂️ merman
+🧝 elf
+🧝‍♀️ elf_woman
+🧝‍♂️ elf_man
+🧞 genie
+🧞‍♀️ genie_woman
+🧞‍♂️ genie_man
+🧟 zombie
+🧟‍♀️ zombie_woman
+🧟‍♂️ zombie_man
+🧠 brain
+🧡 orange_heart
+🧢 billed_cap
+🧣 scarf
+🧤 gloves
+🧥 coat
+🧦 socks
+🧧 red_envelope
+🧨 firecracker
+🧩 jigsaw
+🧪 test_tube
+🧫 petri_dish
+🧬 dna
+🧭 compass
+🧮 abacus
+🧯 fire_extinguisher
+🧰 toolbox
+🧱 bricks
+🧲 magnet
+🧳 luggage
+🧴 lotion_bottle
+🧵 thread
+🧶 yarn
+🧷 safety_pin
+🧸 teddy_bear
+🧹 broom
+🧺 basket
+🧻 roll_of_paper
+🧼 soap
+🧽 sponge
+🧾 receipt
+🧿 nazar_amulet
+🩰 ballet_shoes
+🩱 one_piece_swimsuit
+🩲 swim_brief
+🩳 shorts
+🩴 thong_sandal
+🩵 light_blue_heart
+🩶 grey_heart
+🩷 pink_heart
+🩸 drop_of_blood
+🩹 adhesive_bandage
+🩺 stethoscope
+🩻 x_ray
+🩼 crutch
+🪀 yo_yo
+🪁 kite
+🪂 parachute
+🪃 boomerang
+🪄 magic_wand
+🪅 pinata
+🪆 nesting_dolls
+🪇 maracas
+🪈 flute
+🪐 ringed_planet
+🪑 chair
+🪒 razor
+🪓 axe
+🪔 diya_lamp
+🪕 banjo
+🪖 military_helmet
+🪗 accordion
+🪘 long_drum
+🪙 coin
+🪚 carpentry_saw
+🪛 screwdriver
+🪜 ladder
+🪝 hook
+🪞 mirror
+🪟 window
+🪠 plunger
+🪡 sewing_needle
+🪢 knot
+🪣 bucket
+🪤 mouse_trap
+🪥 toothbrush
+🪦 headstone
+🪧 placard
+🪨 rock
+🪩 mirror_ball
+🪪 identification_card
+🪫 low_battery
+🪬 hamsa
+🪭 folding_hand_fan
+🪮 hair_pick
+🪯 khanda
+🪰 fly
+🪱 worm
+🪲 beetle
+🪳 cockroach
+🪴 potted_plant
+🪵 wood
+🪶 feather
+🪷 lotus
+🪸 coral
+🪹 empty_nest
+🪺 nest_with_eggs
+🪻 hyacinth
+🪼 jellyfish
+🪽 wing
+🪿 goose
+🫀 anatomical_heart
+🫁 lungs
+🫂 people_hugging
+🫃 pregnant_man
+🫄 pregnant_person
+🫅 person_with_crown
+🫎 moose
+🫏 donkey
+🫐 blueberries
+🫑 bell_pepper
+🫒 olive
+🫓 flatbread
+🫔 tamale
+🫕 fondue
+🫖 teapot
+🫗 pouring_liquid
+🫘 beans
+🫙 jar
+🫚 ginger_root
+🫛 pea_pod
+🫠 melting_face
+🫡 saluting_face
+🫢 face_with_open_eyes_and_hand_over_mouth
+🫣 face_with_peeking_eye
+🫤 face_with_diagonal_mouth
+🫥 dotted_line_face
+🫦 biting_lip
+🫧 bubbles
+🫨 shaking_face
+🫰 hand_with_index_finger_and_thumb_crossed
+🫱 rightwards_hand
+🫲 leftwards_hand
+🫳 palm_down_hand
+🫴 palm_up_hand
+🫵 index_pointing_at_the_viewer
+🫶 heart_hands
+🫷 leftwards_pushing_hand
+🫸 rightwards_pushing_hand`.split("\n");
+const entries = [];
+for (const row of EMOJI_ROWS) {
+	const space$1 = row.indexOf(" ");
+	if (space$1 < 0) continue;
+	const emoji = row.slice(0, space$1);
+	for (const alias of row.slice(space$1 + 1).split(" ")) entries.push([alias, emoji]);
+}
+const EMOJI_SHORTCODES = new Map(entries);
+
+//#endregion
 //#region src/client/Markdown.tsx
 function safeExternal(value) {
 	try {
@@ -33100,6 +35008,7 @@ const schema = {
 		"figure",
 		"figcaption",
 		"kbd",
+		"mark",
 		"sub",
 		"sup"
 	])],
@@ -33123,6 +35032,38 @@ const schema = {
 };
 const HEADING_ID_PREFIX = "plaza-md-";
 const SANITIZE_ID_PREFIX = "user-content-";
+const ALERT_PATTERN = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\r?\n|$)/iu;
+const EMOJI_PATTERN = /:([a-z0-9_+-]+):/gu;
+const HEADING_ANCHOR_ICON = "m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z";
+const ALERT_ICONS = {
+	note: {
+		name: "info",
+		path: "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"
+	},
+	tip: {
+		name: "light-bulb",
+		path: "M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z"
+	},
+	important: {
+		name: "report",
+		path: "M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"
+	},
+	warning: {
+		name: "alert",
+		path: "M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"
+	},
+	caution: {
+		name: "stop",
+		path: "M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"
+	}
+};
+const ALERT_TITLES = {
+	note: "Note",
+	tip: "Tip",
+	important: "Important",
+	warning: "Warning",
+	caution: "Caution"
+};
 function visitHast(node$1, visitor) {
 	visitor(node$1);
 	node$1.children?.forEach((child) => visitHast(child, visitor));
@@ -33183,6 +35124,149 @@ function rehypeReadmeAnchors() {
 				href: `#${target}`
 			};
 		});
+		visitHast(tree, (node$1) => {
+			if (node$1.type !== "element" || !node$1.tagName || !/^h[1-6]$/u.test(node$1.tagName)) return;
+			const id = node$1.properties?.id;
+			if (typeof id !== "string" || id === "") return;
+			const className = node$1.properties?.className;
+			if (Array.isArray(className) && className.includes("sr-only")) return;
+			node$1.children = [{
+				type: "element",
+				tagName: "a",
+				properties: {
+					href: `#${id}`,
+					className: ["plaza-heading-anchor"],
+					ariaHidden: "true",
+					tabIndex: -1
+				},
+				children: [{
+					type: "element",
+					tagName: "svg",
+					properties: {
+						className: ["octicon", "octicon-link"],
+						viewBox: "0 0 16 16",
+						width: "16",
+						height: "16",
+						ariaHidden: "true"
+					},
+					children: [{
+						type: "element",
+						tagName: "path",
+						properties: { d: HEADING_ANCHOR_ICON },
+						children: []
+					}]
+				}]
+			}, ...node$1.children ?? []];
+		});
+	};
+}
+function rehypeGithubAlerts() {
+	return (input) => {
+		const topLevel = input.children;
+		if (topLevel === void 0) return;
+		for (const node$1 of topLevel) {
+			if (node$1.type !== "element" || node$1.tagName !== "blockquote") continue;
+			const body = node$1.children;
+			if (body === void 0) continue;
+			let index$2 = 0;
+			while (index$2 < body.length) {
+				const child = body[index$2];
+				if (child.type === "text" && (child.value ?? "").trim() === "") index$2 += 1;
+				else break;
+			}
+			const first = body[index$2];
+			if (first?.type !== "element" || first.tagName !== "p") continue;
+			const lead = first.children?.[0];
+			if (lead?.type !== "text") continue;
+			const match = ALERT_PATTERN.exec(lead.value ?? "");
+			if (match === null) continue;
+			const kind = match[1].toLowerCase();
+			const rest = (lead.value ?? "").slice(match[0].length);
+			if (rest === "") first.children.shift();
+			else lead.value = rest;
+			const content$2 = first.children.length === 0 ? body.slice(index$2 + 1) : body.slice(index$2);
+			const icon = ALERT_ICONS[kind];
+			const title = {
+				type: "element",
+				tagName: "p",
+				properties: { className: ["markdown-alert-title"] },
+				children: [{
+					type: "element",
+					tagName: "svg",
+					properties: {
+						className: [
+							"octicon",
+							`octicon-${icon.name}`,
+							"mr-2"
+						],
+						viewBox: "0 0 16 16",
+						version: "1.1",
+						width: "16",
+						height: "16",
+						ariaHidden: "true"
+					},
+					children: [{
+						type: "element",
+						tagName: "path",
+						properties: { d: icon.path },
+						children: []
+					}]
+				}, {
+					type: "text",
+					value: ALERT_TITLES[kind]
+				}]
+			};
+			node$1.tagName = "div";
+			node$1.properties = { className: ["markdown-alert", `markdown-alert-${kind}`] };
+			node$1.children = [title, ...content$2];
+		}
+	};
+}
+function emojiText(value) {
+	EMOJI_PATTERN.lastIndex = 0;
+	const nodes = [];
+	let last = 0;
+	let replaced = false;
+	for (let match = EMOJI_PATTERN.exec(value); match !== null; match = EMOJI_PATTERN.exec(value)) {
+		const emoji = EMOJI_SHORTCODES.get(match[1]);
+		if (emoji === void 0) continue;
+		if (match.index > last) nodes.push({
+			type: "text",
+			value: value.slice(last, match.index)
+		});
+		nodes.push({
+			type: "text",
+			value: emoji
+		});
+		last = match.index + match[0].length;
+		replaced = true;
+	}
+	if (!replaced) return void 0;
+	if (last < value.length) nodes.push({
+		type: "text",
+		value: value.slice(last)
+	});
+	return nodes;
+}
+function remarkGithubEmoji() {
+	return (input) => {
+		const tree = input;
+		const replace$1 = (node$1) => {
+			if (node$1.children === void 0) return;
+			const children$1 = [];
+			for (const child of node$1.children) {
+				if (child.type === "text") {
+					const replaced = emojiText(child.value ?? "");
+					if (replaced === void 0) children$1.push(child);
+					else children$1.push(...replaced);
+					continue;
+				}
+				if (child.type !== "code" && child.type !== "inlineCode" && child.type !== "html") replace$1(child);
+				children$1.push(child);
+			}
+			node$1.children = children$1;
+		};
+		replace$1(tree);
 	};
 }
 function resolveSrcSet(value, resolveImage) {
@@ -33259,10 +35343,11 @@ function Markdown({ source, resolveImage, resolveLink }) {
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 		className: "plaza-markdown",
 		children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Markdown$1, {
-			remarkPlugins: [remarkGfm],
+			remarkPlugins: [remarkGfm, remarkGithubEmoji],
 			rehypePlugins: [
 				rehypeRaw,
 				[rehypeSanitize, schema],
+				rehypeGithubAlerts,
 				rehypeReadmeAnchors
 			],
 			components: {
@@ -33537,8 +35622,8 @@ function removeFilterChip(query, chip) {
 		labels: query.labels.filter((value) => value !== chip.id)
 	};
 }
-function filterEntries(entries, query) {
-	return entries.filter((entry) => {
+function filterEntries(entries$1, query) {
+	return entries$1.filter((entry) => {
 		const version$1 = entry.versions.find((item) => item.version === entry.defaultVersion) ?? entry.versions[0];
 		if (query.installation !== "all" && entry.installation.status !== query.installation) return false;
 		if (query.compatibility === "all") return true;
@@ -33661,7 +35746,7 @@ function updateSourcePreference(preferences, url, patch$4) {
 
 //#endregion
 //#region src/client/plaza.css?dsh-inline
-var plaza_default = ".plaza,.plaza-detail{box-sizing:border-box;width:100%;height:100%;min-height:0;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1)}.plaza-scroll{box-sizing:border-box;scrollbar-gutter:stable;height:100%;padding:24px clamp(16px,3vw,36px) 40px;overflow:auto}.plaza-heading,.plaza-toolbar,.plaza-card footer,.plaza-detail header{align-items:center;display:flex}.plaza-heading{justify-content:space-between;gap:16px;margin-bottom:20px}.plaza-heading h2,.plaza-detail h2{margin:0;font-size:24px}.plaza-version{vertical-align:middle;border:.5px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-secondary);border-radius:999px;padding:2px 7px;font-size:11px;font-weight:400}.plaza-heading p,.plaza-detail header p{color:var(--dsw-alias-label-secondary);margin:4px 0 0}.plaza select,.plaza input,.plaza button,.plaza-detail button{font:inherit;color:inherit}.plaza select,.plaza input{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);border-radius:10px;height:36px;padding:0 12px}.plaza-source-controls{align-items:center;gap:8px;display:flex}.plaza-source-controls button,.plaza-sources button{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);cursor:pointer;border-radius:8px;height:36px;padding:0 12px}.plaza-sources{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);border-radius:12px;margin-bottom:16px;padding:14px}.plaza-sources h3{margin:0}.plaza-sources p{color:var(--dsw-alias-label-secondary);margin:6px 0 12px;font-size:13px}.plaza-sources ul{gap:6px;margin:0 0 10px;padding:0;list-style:none;display:grid}.plaza-sources li{justify-content:space-between;align-items:center;gap:8px;display:flex}.plaza-sources li span{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.plaza-source-add{gap:8px;display:flex}.plaza-source-add input{flex:1}.plaza-sources .plaza-source-error{color:var(--dsw-alias-state-error-primary)}.plaza-toolbar{flex-wrap:wrap;gap:8px}.plaza-filter-toggle{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);text-align:left;cursor:pointer;border-radius:8px;height:36px;padding:0 12px;display:none}.plaza-toolbar input{flex:240px}.plaza-toolbar select{flex:0 180px}.plaza-view{border:.5px solid var(--dsw-alias-border-l3);border-radius:10px;display:flex;overflow:hidden}.plaza-view button{background:0 0;border:0;width:36px;height:34px}.plaza-view button[aria-pressed=true]{background:var(--dsw-alias-interactive-bg-hover)}.plaza-labels{border:0;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;display:flex}.plaza-labels legend{float:left;color:var(--dsw-alias-label-secondary);margin-right:8px}.plaza-labels label{font-size:13px}.plaza-chips{flex-wrap:wrap;gap:6px;margin-top:12px;display:flex}.plaza-chips button,.plaza-more,.plaza-state button,.plaza-back,.plaza-detail-body button{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);cursor:pointer;border-radius:999px;padding:5px 10px}.plaza-result-meta{min-height:20px;color:var(--dsw-alias-label-secondary);margin:18px 0 10px;font-size:13px}.plaza-grid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));grid-auto-rows:1fr;gap:12px;display:grid}.plaza-list{grid-template-columns:1fr;gap:8px;display:grid}.plaza-card{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);border-radius:14px;flex-direction:column;min-width:0;min-height:230px;display:flex;overflow:hidden}.plaza-list .plaza-card{min-height:0}.plaza-card-main{text-align:left;cursor:pointer;background:0 0;border:0;flex:1;gap:12px;width:100%;padding:16px;display:flex}.plaza-icon{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);width:42px;height:42px;color:var(--dsw-alias-link);border-radius:11px;flex:0 0 42px;place-items:center;font-weight:700;display:grid;overflow:hidden}.plaza-icon img{object-fit:contain;width:36px;height:36px;display:block}.plaza-card-copy{flex-direction:column;min-width:0;display:flex}.plaza-package{color:var(--dsw-alias-label-secondary);text-overflow:ellipsis;white-space:nowrap;font-size:12px;overflow:hidden}.plaza-description{color:var(--dsw-alias-label-secondary);-webkit-line-clamp:2;-webkit-box-orient:vertical;margin-top:10px;font-size:13px;line-height:19px;display:-webkit-box;overflow:hidden}.plaza-meta{color:var(--dsw-alias-label-tertiary);margin-top:8px;font-size:12px}.plaza-card-tags{gap:5px;min-height:24px;padding:0 16px;display:flex}.plaza-card-tags span{background:var(--dsw-alias-interactive-bg-hover);border-radius:5px;padding:2px 6px;font-size:11px}.plaza-card footer{border-top:.5px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-secondary);justify-content:space-between;margin-top:10px;padding:10px 16px;font-size:12px}.plaza-action{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);cursor:pointer;border-radius:8px;padding:5px 10px}.plaza-action:disabled{cursor:not-allowed;opacity:.5}.plaza-more{margin:18px auto;display:block}.plaza-state{min-height:220px;color:var(--dsw-alias-label-secondary);place-items:center;gap:12px;display:grid}.plaza-detail{padding:24px clamp(16px,4vw,48px);overflow:auto}.plaza-detail header{gap:14px;margin:24px 0}.plaza-detail-heading{flex:1;min-width:0}.plaza-detail-body{border-top:.5px solid var(--dsw-alias-border-l3);max-width:900px;margin-top:20px;padding-top:20px}.plaza-back{border-radius:8px}.plaza-notice{border:.5px solid var(--dsw-alias-state-warn-primary);max-width:900px;color:var(--dsw-alias-state-warn-primary);border-radius:8px;padding:10px}.plaza-markdown{font-size:var(--dsh-content-font-size,14px);line-height:calc(24px + var(--dsh-content-font-delta,0px));overflow-wrap:anywhere}.plaza-markdown>:first-child{margin-top:0!important}.plaza-markdown>:last-child{margin-bottom:0!important}.plaza-markdown h1,.plaza-markdown h2,.plaza-markdown h3,.plaza-markdown h4,.plaza-markdown h5,.plaza-markdown h6{margin:24px 0 16px;scroll-margin-top:16px;font-weight:600;line-height:1.25}.plaza-markdown h1{border-bottom:1px solid var(--dsw-alias-border-l2);padding-bottom:.3em;font-size:2em}.plaza-markdown h2{border-bottom:1px solid var(--dsw-alias-border-l2);padding-bottom:.3em;font-size:1.5em}.plaza-markdown h3{font-size:1.25em}.plaza-markdown h4{font-size:1em}.plaza-markdown h5{font-size:.875em}.plaza-markdown h6{color:var(--dsw-alias-label-secondary);font-size:.85em}.plaza-markdown .sr-only{clip:rect(0,0,0,0);white-space:nowrap;border-width:0;width:1px;height:1px;margin:-1px;padding:0;position:absolute;overflow:hidden}.plaza-markdown p,.plaza-markdown blockquote,.plaza-markdown ul,.plaza-markdown ol,.plaza-markdown dl,.plaza-markdown table,.plaza-markdown pre,.plaza-markdown details{margin-top:0;margin-bottom:16px}.plaza-markdown ul,.plaza-markdown ol{padding-left:2em}.plaza-markdown ul ul,.plaza-markdown ul ol,.plaza-markdown ol ul,.plaza-markdown ol ol{margin-top:0;margin-bottom:0}.plaza-markdown ol ol,.plaza-markdown ul ol{list-style-type:lower-roman}.plaza-markdown ul ul ol,.plaza-markdown ul ol ol,.plaza-markdown ol ul ol,.plaza-markdown ol ol ol{list-style-type:lower-alpha}.plaza-markdown li+li{margin-top:.25em}.plaza-markdown dl dt{margin-top:16px;font-weight:600}.plaza-markdown dl dd{margin:0 0 16px;padding:0 16px}.plaza-markdown .task-list-item{list-style-type:none}.plaza-markdown .task-list-item input[type=checkbox]{vertical-align:middle;margin:0 .2em .25em -1.4em}.plaza-markdown blockquote{border-left:.25em solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);margin:0 0 16px;padding:0 1em}.plaza-markdown blockquote>:first-child{margin-top:0}.plaza-markdown blockquote>:last-child{margin-bottom:0}.plaza-markdown hr{background:var(--dsw-alias-border-l2);border:0;height:.25em;margin:24px 0;padding:0}.plaza-markdown img{max-width:100%;height:auto}.plaza-markdown code,.plaza-markdown kbd,.plaza-markdown pre,.plaza-markdown samp{font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace)}.plaza-markdown code,.plaza-markdown pre{font-size:85%}.plaza-markdown :not(pre)>code{white-space:break-spaces;background-color:var(--dsw-alias-markdown-inline-code,var(--dsw-alias-bg-module-platform));border-radius:6px;margin:0;padding:.2em .4em;font-size:85%}.plaza-markdown pre{background-color:var(--dsw-alias-markdown-code-block,var(--dsw-alias-bg-module-platform));word-wrap:normal;border-radius:6px;padding:16px;line-height:1.45;overflow:auto}.plaza-markdown pre code{font-size:inherit;line-height:inherit;word-wrap:normal;white-space:pre;background:0 0;border:0;margin:0;padding:0;display:inline;overflow:visible}.plaza-markdown kbd{vertical-align:middle;background-color:var(--dsw-alias-bg-module-platform);border:.5px solid var(--dsw-alias-border-l2);box-shadow:inset 0 -1px 0 var(--dsw-alias-border-l2);border-radius:6px;padding:3px 5px;font-size:11px;line-height:10px;display:inline-block}.plaza-markdown table{border-spacing:0;border-collapse:collapse;font-variant:tabular-nums;width:max-content;max-width:100%;display:block;overflow:auto}.plaza-markdown th,.plaza-markdown td{border:1px solid var(--dsw-alias-border-l2);text-align:left;padding:6px 13px}.plaza-markdown th{font-weight:600}.plaza-markdown tr:nth-child(2n){background:var(--dsw-alias-bg-module-platform)}.plaza-markdown tr{border-top:1px solid var(--dsw-alias-border-l2)}.plaza-markdown td>:last-child{margin-bottom:0}.plaza-markdown img[align=right]{padding-left:20px}.plaza-markdown img[align=left]{padding-right:20px}.plaza-markdown details{margin:0 0 16px}.plaza-markdown summary{cursor:pointer;font-weight:600}.plaza-markdown sub,.plaza-markdown sup{vertical-align:baseline;font-size:75%;line-height:0;position:relative}.plaza-markdown sup{top:-.5em}.plaza-markdown sub{bottom:-.25em}.plaza-markdown .footnotes{border-top:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);margin-top:16px;font-size:12px}.plaza-markdown .footnotes ol{padding-left:16px}.plaza-markdown .footnotes ol ul{margin-top:16px;padding-left:16px;display:inline-block}.plaza-markdown .footnotes li{position:relative}.plaza-markdown .footnotes li:target:before{content:\"\";border:2px solid var(--dsw-alias-link);pointer-events:none;border-radius:6px;position:absolute;inset:-8px -8px -8px -24px}.plaza-markdown .footnotes li:target{color:var(--dsw-alias-label-primary)}.plaza-markdown [data-footnote-ref]:before{content:\"[\"}.plaza-markdown [data-footnote-ref]:after{content:\"]\"}.plaza-markdown figure{margin:16px 0}.plaza-markdown figcaption{color:var(--dsw-alias-label-secondary);margin-top:8px;font-size:12px}.plaza-markdown [align=center]{text-align:center}.plaza-markdown [align=right]{text-align:right}.plaza-markdown a,.plaza-facts a{color:var(--dsw-alias-link);text-decoration:none}.plaza-markdown a:hover,.plaza-facts a:hover{text-decoration:underline}.plaza-external-mark{color:var(--dsw-alias-label-tertiary);vertical-align:.05em;margin-left:.15em;font-size:.8em;line-height:1;display:inline-block}.plaza-versions{max-width:900px;margin-top:28px}.plaza-versions h3{margin-bottom:10px}.plaza-versions ul{gap:8px;margin:0;padding:0;list-style:none;display:grid}.plaza-versions li{border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;display:flex}.plaza-versions li>div{flex-wrap:wrap;align-items:center;gap:8px;min-width:0;display:flex}.plaza-versions small{width:100%;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.plaza-badge{background:var(--dsw-alias-interactive-bg-hover);border-radius:999px;padding:2px 7px;font-size:11px}.plaza-version-status{color:var(--dsw-alias-state-warn-primary);font-size:12px}.plaza-facts{gap:10px;max-width:900px;margin-top:28px;display:grid}.plaza-facts div{grid-template-columns:minmax(100px,160px) 1fr;gap:12px;display:grid}.plaza-facts dt{color:var(--dsw-alias-label-secondary)}.plaza-facts dd{overflow-wrap:anywhere;margin:0}.plaza button:focus-visible,.plaza input:focus-visible,.plaza select:focus-visible,.plaza-detail button:focus-visible,.plaza-detail a:focus-visible{outline:2px solid var(--dsw-alias-link);outline-offset:2px}@media (hover:hover){.plaza-card-main:hover,.plaza-chips button:hover,.plaza-more:hover,.plaza-back:hover,.plaza-action:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}}.plaza-status{gap:2px;display:grid}.plaza-status span:last-child{color:var(--dsw-alias-label-tertiary)}.plaza-result-meta{flex-wrap:wrap;justify-content:space-between;gap:12px;display:flex}.plaza-sources li>div{gap:2px;min-width:0;display:grid}.plaza-sources li>div span,.plaza-sources li>div small{overflow-wrap:anywhere;min-width:0;color:var(--dsw-alias-label-secondary)}.plaza-trust{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);max-width:900px;color:var(--dsw-alias-label-secondary);border-radius:8px;padding:10px;font-size:13px}.plaza-notice{gap:4px;display:grid}.plaza-summary{border:.5px solid var(--dsw-alias-border-l2);border-radius:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));max-width:900px;margin:20px 0 0;display:grid;overflow:hidden}.plaza-summary div{padding:10px 12px}.plaza-summary dt{color:var(--dsw-alias-label-secondary);font-size:12px}.plaza-summary dd{margin:4px 0 0;font-weight:500}.plaza-detail-origin{color:var(--dsw-alias-label-tertiary);font-size:12px}.plaza-detail-origin-row{flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;margin-bottom:8px;display:flex}.plaza-detail-origin-row .plaza-detail-origin{margin:0}.plaza-readme-switch{border:.5px solid var(--dsw-alias-border-l3);border-radius:8px;flex-wrap:wrap;flex-shrink:0;max-width:100%;display:inline-flex;overflow:hidden}.plaza-readme-switch button{color:var(--dsw-alias-label-secondary);white-space:nowrap;cursor:pointer;background:0 0;border:0;border-radius:0;padding:3px 10px;font-size:12px;line-height:20px}.plaza-readme-switch button[aria-pressed=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);font-weight:600}.plaza-facts dd small{color:var(--dsw-alias-label-secondary);margin-top:4px;display:block}@media (width<=640px){.plaza-scroll,.plaza-detail{padding:16px 12px 32px}.plaza-heading,.plaza-source-controls,.plaza-source-add{flex-direction:column;align-items:stretch}.plaza-source-controls>*{width:100%}.plaza-sources li{flex-direction:column;align-items:stretch}.plaza-filter-toggle{z-index:2;width:100%;margin-bottom:8px;display:block;position:sticky;top:0}.plaza-toolbar,.plaza-labels{display:none}.plaza-toolbar-open,.plaza-labels-open{display:flex}.plaza-toolbar>*{flex:100%!important}.plaza-grid{grid-template-columns:1fr}.plaza-card{min-height:210px}.plaza-facts div{grid-template-columns:1fr;gap:2px}.plaza-result-meta{display:grid}.plaza-summary{grid-template-columns:1fr 1fr}}@media (prefers-reduced-motion:reduce){.plaza *{scroll-behavior:auto!important}}";
+var plaza_default = ".plaza,.plaza-detail{box-sizing:border-box;width:100%;height:100%;min-height:0;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1)}.plaza-scroll{box-sizing:border-box;scrollbar-gutter:stable;height:100%;padding:24px clamp(16px,3vw,36px) 40px;overflow:auto}.plaza-heading,.plaza-toolbar,.plaza-card footer,.plaza-detail header{align-items:center;display:flex}.plaza-heading{justify-content:space-between;gap:16px;margin-bottom:20px}.plaza-heading h2,.plaza-detail h2{margin:0;font-size:24px}.plaza-version{vertical-align:middle;border:.5px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-secondary);border-radius:999px;padding:2px 7px;font-size:11px;font-weight:400}.plaza-heading p,.plaza-detail header p{color:var(--dsw-alias-label-secondary);margin:4px 0 0}.plaza select,.plaza input,.plaza button,.plaza-detail button{font:inherit;color:inherit}.plaza select,.plaza input{box-sizing:border-box;border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);border-radius:10px;height:36px;padding:0 12px}.plaza-source-controls{align-items:center;gap:8px;display:flex}.plaza-source-controls button,.plaza-sources button{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);cursor:pointer;border-radius:8px;height:36px;padding:0 12px}.plaza-sources{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);border-radius:12px;margin-bottom:16px;padding:14px}.plaza-sources h3{margin:0}.plaza-sources p{color:var(--dsw-alias-label-secondary);margin:6px 0 12px;font-size:13px}.plaza-sources ul{gap:6px;margin:0 0 10px;padding:0;list-style:none;display:grid}.plaza-sources li{justify-content:space-between;align-items:center;gap:8px;display:flex}.plaza-sources li span{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.plaza-source-add{gap:8px;display:flex}.plaza-source-add input{flex:1}.plaza-sources .plaza-source-error{color:var(--dsw-alias-state-error-primary)}.plaza-toolbar{flex-wrap:wrap;gap:8px}.plaza-filter-toggle{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);text-align:left;cursor:pointer;border-radius:8px;height:36px;padding:0 12px;display:none}.plaza-toolbar input{flex:240px}.plaza-toolbar select{flex:0 180px}.plaza-view{border:.5px solid var(--dsw-alias-border-l3);border-radius:10px;display:flex;overflow:hidden}.plaza-view button{background:0 0;border:0;width:36px;height:34px}.plaza-view button[aria-pressed=true]{background:var(--dsw-alias-interactive-bg-hover)}.plaza-labels{border:0;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;display:flex}.plaza-labels legend{float:left;color:var(--dsw-alias-label-secondary);margin-right:8px}.plaza-labels label{font-size:13px}.plaza-chips{flex-wrap:wrap;gap:6px;margin-top:12px;display:flex}.plaza-chips button,.plaza-more,.plaza-state button,.plaza-back,.plaza-detail-body button{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);cursor:pointer;border-radius:999px;padding:5px 10px}.plaza-result-meta{min-height:20px;color:var(--dsw-alias-label-secondary);margin:18px 0 10px;font-size:13px}.plaza-grid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));grid-auto-rows:1fr;gap:12px;display:grid}.plaza-list{grid-template-columns:1fr;gap:8px;display:grid}.plaza-card{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);border-radius:14px;flex-direction:column;min-width:0;min-height:230px;display:flex;overflow:hidden}.plaza-list .plaza-card{min-height:0}.plaza-card-main{text-align:left;cursor:pointer;background:0 0;border:0;flex:1;gap:12px;width:100%;padding:16px;display:flex}.plaza-icon{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);width:42px;height:42px;color:var(--dsw-alias-link);border-radius:11px;flex:0 0 42px;place-items:center;font-weight:700;display:grid;overflow:hidden}.plaza-icon img{object-fit:contain;width:36px;height:36px;display:block}.plaza-card-copy{flex-direction:column;min-width:0;display:flex}.plaza-package{color:var(--dsw-alias-label-secondary);text-overflow:ellipsis;white-space:nowrap;font-size:12px;overflow:hidden}.plaza-description{color:var(--dsw-alias-label-secondary);-webkit-line-clamp:2;-webkit-box-orient:vertical;margin-top:10px;font-size:13px;line-height:19px;display:-webkit-box;overflow:hidden}.plaza-meta{color:var(--dsw-alias-label-tertiary);margin-top:8px;font-size:12px}.plaza-card-tags{gap:5px;min-height:24px;padding:0 16px;display:flex}.plaza-card-tags span{background:var(--dsw-alias-interactive-bg-hover);border-radius:5px;padding:2px 6px;font-size:11px}.plaza-card footer{border-top:.5px solid var(--dsw-alias-border-l3);color:var(--dsw-alias-label-secondary);justify-content:space-between;margin-top:10px;padding:10px 16px;font-size:12px}.plaza-action{border:.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);cursor:pointer;border-radius:8px;padding:5px 10px}.plaza-action:disabled{cursor:not-allowed;opacity:.5}.plaza-more{margin:18px auto;display:block}.plaza-state{min-height:220px;color:var(--dsw-alias-label-secondary);place-items:center;gap:12px;display:grid}.plaza-detail{padding:24px clamp(16px,4vw,48px);overflow:auto}.plaza-detail header{gap:14px;margin:24px 0}.plaza-detail-heading{flex:1;min-width:0}.plaza-detail-body{border-top:.5px solid var(--dsw-alias-border-l3);max-width:900px;margin-top:20px;padding-top:20px}.plaza-back{border-radius:8px}.plaza-notice{border:.5px solid var(--dsw-alias-state-warn-primary);max-width:900px;color:var(--dsw-alias-state-warn-primary);border-radius:8px;padding:10px}.plaza-markdown{font-size:var(--dsh-content-font-size,14px);line-height:calc(24px + var(--dsh-content-font-delta,0px));overflow-wrap:anywhere}.plaza-markdown>:first-child{margin-top:0!important}.plaza-markdown>:last-child{margin-bottom:0!important}.plaza-markdown h1,.plaza-markdown h2,.plaza-markdown h3,.plaza-markdown h4,.plaza-markdown h5,.plaza-markdown h6{margin:24px 0 16px;scroll-margin-top:16px;font-weight:600;line-height:1.25;position:relative}.plaza-markdown h1{border-bottom:1px solid var(--dsw-alias-border-l2);padding-bottom:.3em;font-size:2em}.plaza-markdown h2{border-bottom:1px solid var(--dsw-alias-border-l2);padding-bottom:.3em;font-size:1.5em}.plaza-markdown h3{font-size:1.25em}.plaza-markdown h4{font-size:1em}.plaza-markdown h5{font-size:.875em}.plaza-markdown h6{color:var(--dsw-alias-label-secondary);font-size:.85em}.plaza-markdown mark{background-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#9a6700) 20%,transparent);color:inherit;border-radius:3px;padding:0 .15em}.plaza-markdown .plaza-heading-anchor{color:var(--dsw-alias-label-tertiary);opacity:0;padding-right:4px;font-weight:400;line-height:1;text-decoration:none;position:absolute;top:0;left:-20px}.plaza-markdown :is(h1,h2,h3,h4,h5,h6):hover>.plaza-heading-anchor,.plaza-markdown .plaza-heading-anchor:focus-visible{opacity:1}.plaza-markdown .plaza-heading-anchor svg{fill:currentColor;display:block}.plaza-markdown .sr-only{clip:rect(0,0,0,0);white-space:nowrap;border-width:0;width:1px;height:1px;margin:-1px;padding:0;position:absolute;overflow:hidden}.plaza-markdown p,.plaza-markdown blockquote,.plaza-markdown ul,.plaza-markdown ol,.plaza-markdown dl,.plaza-markdown table,.plaza-markdown pre,.plaza-markdown details{margin-top:0;margin-bottom:16px}.plaza-markdown ul,.plaza-markdown ol{padding-left:2em}.plaza-markdown ul ul,.plaza-markdown ul ol,.plaza-markdown ol ul,.plaza-markdown ol ol{margin-top:0;margin-bottom:0}.plaza-markdown ol ol,.plaza-markdown ul ol{list-style-type:lower-roman}.plaza-markdown ul ul ol,.plaza-markdown ul ol ol,.plaza-markdown ol ul ol,.plaza-markdown ol ol ol{list-style-type:lower-alpha}.plaza-markdown li+li{margin-top:.25em}.plaza-markdown dl dt{margin-top:16px;font-weight:600}.plaza-markdown dl dd{margin:0 0 16px;padding:0 16px}.plaza-markdown .task-list-item{list-style-type:none}.plaza-markdown .task-list-item input[type=checkbox]{vertical-align:middle;margin:0 .2em .25em -1.4em}.plaza-markdown blockquote{border-left:.25em solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);margin:0 0 16px;padding:0 1em}.plaza-markdown blockquote>:first-child{margin-top:0}.plaza-markdown blockquote>:last-child{margin-bottom:0}.plaza-markdown hr{background:var(--dsw-alias-border-l2);border:0;height:.25em;margin:24px 0;padding:0}.plaza-markdown img{max-width:100%;height:auto}.plaza-markdown code,.plaza-markdown kbd,.plaza-markdown pre,.plaza-markdown samp{font-family:var(--ds-font-family-code,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace)}.plaza-markdown code,.plaza-markdown pre{font-size:85%}.plaza-markdown :not(pre)>code{white-space:break-spaces;background-color:var(--dsw-alias-markdown-inline-code,var(--dsw-alias-bg-module-platform));border-radius:6px;margin:0;padding:.2em .4em;font-size:85%}.plaza-markdown pre{background-color:var(--dsw-alias-markdown-code-block,var(--dsw-alias-bg-module-platform));word-wrap:normal;border-radius:6px;padding:16px;line-height:1.45;overflow:auto}.plaza-markdown pre code{font-size:inherit;line-height:inherit;word-wrap:normal;white-space:pre;background:0 0;border:0;margin:0;padding:0;display:inline;overflow:visible}.plaza-markdown kbd{vertical-align:middle;background-color:var(--dsw-alias-bg-module-platform);border:.5px solid var(--dsw-alias-border-l2);box-shadow:inset 0 -1px 0 var(--dsw-alias-border-l2);border-radius:6px;padding:3px 5px;font-size:11px;line-height:10px;display:inline-block}.plaza-markdown table{border-spacing:0;border-collapse:collapse;font-variant:tabular-nums;width:max-content;max-width:100%;display:block;overflow:auto}.plaza-markdown th,.plaza-markdown td{border:1px solid var(--dsw-alias-border-l2);text-align:left;padding:6px 13px}.plaza-markdown th{font-weight:600}.plaza-markdown tr:nth-child(2n){background:var(--dsw-alias-bg-module-platform)}.plaza-markdown tr{border-top:1px solid var(--dsw-alias-border-l2)}.plaza-markdown td>:last-child{margin-bottom:0}.plaza-markdown img[align=right]{padding-left:20px}.plaza-markdown img[align=left]{padding-right:20px}.plaza-markdown details{margin:0 0 16px}.plaza-markdown summary{cursor:pointer;font-weight:600}.plaza-markdown sub,.plaza-markdown sup{vertical-align:baseline;font-size:75%;line-height:0;position:relative}.plaza-markdown sup{top:-.5em}.plaza-markdown sub{bottom:-.25em}.plaza-markdown .footnotes{border-top:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);margin-top:16px;font-size:12px}.plaza-markdown .footnotes ol{padding-left:16px}.plaza-markdown .footnotes ol ul{margin-top:16px;padding-left:16px;display:inline-block}.plaza-markdown .footnotes li{position:relative}.plaza-markdown .footnotes li:target:before{content:\"\";border:2px solid var(--dsw-alias-link);pointer-events:none;border-radius:6px;position:absolute;inset:-8px -8px -8px -24px}.plaza-markdown .footnotes li:target{color:var(--dsw-alias-label-primary)}.plaza-markdown [data-footnote-ref]:before{content:\"[\"}.plaza-markdown [data-footnote-ref]:after{content:\"]\"}.plaza-markdown figure{margin:16px 0}.plaza-markdown figcaption{color:var(--dsw-alias-label-secondary);margin-top:8px;font-size:12px}.plaza-markdown [align=center]{text-align:center}.plaza-markdown [align=right]{text-align:right}.plaza-markdown .markdown-alert{border-left:.25em solid var(--dsw-alias-border-l3);color:inherit;margin-bottom:16px;padding:8px 16px}.plaza-markdown .markdown-alert>:first-child{margin-top:0}.plaza-markdown .markdown-alert>:last-child{margin-bottom:0}.plaza-markdown .markdown-alert .markdown-alert-title{align-items:center;gap:8px;font-weight:500;line-height:1;display:flex}.plaza-markdown .markdown-alert .markdown-alert-title svg{fill:currentColor;flex-shrink:0}.plaza-markdown .markdown-alert-note{border-left-color:var(--dsw-alias-link)}.plaza-markdown .markdown-alert-note .markdown-alert-title{color:var(--dsw-alias-link)}.plaza-markdown .markdown-alert-tip{border-left-color:var(--dsw-alias-state-success-primary,#1a7f37)}.plaza-markdown .markdown-alert-tip .markdown-alert-title{color:var(--dsw-alias-state-success-primary,#1a7f37)}.plaza-markdown .markdown-alert-important{border-left-color:var(--dsw-alias-state-done-primary,#8250df)}.plaza-markdown .markdown-alert-important .markdown-alert-title{color:var(--dsw-alias-state-done-primary,#8250df)}.plaza-markdown .markdown-alert-warning{border-left-color:var(--dsw-alias-state-warn-primary,#9a6700)}.plaza-markdown .markdown-alert-warning .markdown-alert-title{color:var(--dsw-alias-state-warn-primary,#9a6700)}.plaza-markdown .markdown-alert-caution{border-left-color:var(--dsw-alias-state-error-primary,#cf222e)}.plaza-markdown .markdown-alert-caution .markdown-alert-title{color:var(--dsw-alias-state-error-primary,#cf222e)}.plaza-markdown a,.plaza-facts a{color:var(--dsw-alias-link);text-decoration:none}.plaza-markdown a:hover,.plaza-facts a:hover{text-decoration:underline}.plaza-external-mark{color:var(--dsw-alias-label-tertiary);vertical-align:.05em;margin-left:.15em;font-size:.8em;line-height:1;display:inline-block}.plaza-versions{max-width:900px;margin-top:28px}.plaza-versions h3{margin-bottom:10px}.plaza-versions ul{gap:8px;margin:0;padding:0;list-style:none;display:grid}.plaza-versions li{border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;display:flex}.plaza-versions li>div{flex-wrap:wrap;align-items:center;gap:8px;min-width:0;display:flex}.plaza-versions small{width:100%;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.plaza-badge{background:var(--dsw-alias-interactive-bg-hover);border-radius:999px;padding:2px 7px;font-size:11px}.plaza-version-status{color:var(--dsw-alias-state-warn-primary);font-size:12px}.plaza-facts{gap:10px;max-width:900px;margin-top:28px;display:grid}.plaza-facts div{grid-template-columns:minmax(100px,160px) 1fr;gap:12px;display:grid}.plaza-facts dt{color:var(--dsw-alias-label-secondary)}.plaza-facts dd{overflow-wrap:anywhere;margin:0}.plaza button:focus-visible,.plaza input:focus-visible,.plaza select:focus-visible,.plaza-detail button:focus-visible,.plaza-detail a:focus-visible{outline:2px solid var(--dsw-alias-link);outline-offset:2px}@media (hover:hover){.plaza-card-main:hover,.plaza-chips button:hover,.plaza-more:hover,.plaza-back:hover,.plaza-action:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}}.plaza-status{gap:2px;display:grid}.plaza-status span:last-child{color:var(--dsw-alias-label-tertiary)}.plaza-result-meta{flex-wrap:wrap;justify-content:space-between;gap:12px;display:flex}.plaza-sources li>div{gap:2px;min-width:0;display:grid}.plaza-sources li>div span,.plaza-sources li>div small{overflow-wrap:anywhere;min-width:0;color:var(--dsw-alias-label-secondary)}.plaza-trust{border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-module-platform);max-width:900px;color:var(--dsw-alias-label-secondary);border-radius:8px;padding:10px;font-size:13px}.plaza-notice{gap:4px;display:grid}.plaza-summary{border:.5px solid var(--dsw-alias-border-l2);border-radius:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));max-width:900px;margin:20px 0 0;display:grid;overflow:hidden}.plaza-summary div{padding:10px 12px}.plaza-summary dt{color:var(--dsw-alias-label-secondary);font-size:12px}.plaza-summary dd{margin:4px 0 0;font-weight:500}.plaza-detail-origin{color:var(--dsw-alias-label-tertiary);font-size:12px}.plaza-detail-origin-row{flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;margin-bottom:8px;display:flex}.plaza-detail-origin-row .plaza-detail-origin{margin:0}.plaza-readme-switch{border:.5px solid var(--dsw-alias-border-l3);border-radius:8px;flex-wrap:wrap;flex-shrink:0;max-width:100%;display:inline-flex;overflow:hidden}.plaza-readme-switch button{color:var(--dsw-alias-label-secondary);white-space:nowrap;cursor:pointer;background:0 0;border:0;border-radius:0;padding:3px 10px;font-size:12px;line-height:20px}.plaza-readme-switch button[aria-pressed=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);font-weight:600}.plaza-facts dd small{color:var(--dsw-alias-label-secondary);margin-top:4px;display:block}@media (width<=640px){.plaza-scroll,.plaza-detail{padding:16px 12px 32px}.plaza-heading,.plaza-source-controls,.plaza-source-add{flex-direction:column;align-items:stretch}.plaza-source-controls>*{width:100%}.plaza-sources li{flex-direction:column;align-items:stretch}.plaza-filter-toggle{z-index:2;width:100%;margin-bottom:8px;display:block;position:sticky;top:0}.plaza-toolbar,.plaza-labels{display:none}.plaza-toolbar-open,.plaza-labels-open{display:flex}.plaza-toolbar>*{flex:100%!important}.plaza-grid{grid-template-columns:1fr}.plaza-card{min-height:210px}.plaza-facts div{grid-template-columns:1fr;gap:2px}.plaza-result-meta{display:grid}.plaza-summary{grid-template-columns:1fr 1fr}}@media (prefers-reduced-motion:reduce){.plaza *{scroll-behavior:auto!important}}@media (width<=640px){.plaza-markdown .plaza-heading-anchor{padding-right:0;left:-12px}.plaza-markdown .plaza-heading-anchor svg{width:12px;height:12px}}";
 
 //#endregion
 //#region package.json

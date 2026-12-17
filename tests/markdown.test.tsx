@@ -39,8 +39,81 @@ describe('Markdown', () => {
     expect(screen.getByRole('link', { name: /https:\/\/example\.com/ })).toHaveTextContent('↗')
   })
 
+  it('renders GitHub emoji shortcodes in prose but not in code or link destinations', () => {
+    const { container } = renderMarkdown('Hello :wave: and :rocket:! :+1: :unknown_emoji: :tada:\n\n` :wave: `\n\n```\n:rocket:\n```\n\n[Docs](https://example.com/:rocket:)\n\n[:tada:](https://example.com)')
+    expect(container).toHaveTextContent('Hello 👋 and 🚀! 👍 :unknown_emoji: 🎉')
+    expect(container.querySelectorAll('code')).toHaveLength(2)
+    expect(container.querySelector('code')!.textContent).toContain(':wave:')
+    expect(container.querySelector('pre code')!.textContent).toContain(':rocket:')
+    expect(container.querySelector('a[href="https://example.com/:rocket:"]')).not.toBeNull()
+    expect(container.querySelector('a[href="https://example.com/"]')).toHaveTextContent('🎉')
+  })
+
+  it('renders GitHub alerts with icons and titles, and leaves non-alert quotes untouched', () => {
+    const { container } = renderMarkdown([
+      '> [!NOTE]',
+      '> Useful **info**.',
+      '',
+      '> [!TIP]',
+      '> Helpful advice.',
+      '',
+      '> [!IMPORTANT]',
+      '> Important details.',
+      '',
+      '> [!WARNING]',
+      '> Be <script>alert(1)</script>careful.',
+      '',
+      '> [!CAUTION]',
+      '> Stop.',
+      '',
+      '> [!note]',
+      '> Lowercase markers also work.',
+      '',
+      '>   [!TIP]',
+      '> Indented markers also work.',
+      '',
+      '> Not an alert.',
+      '> [!NOTE]',
+      '> Inline marker after text.',
+      '',
+      '> [!NOTE] Inline title',
+      '> Not converted.',
+      '',
+      '> Outer',
+      '> > [!TIP]',
+      '> > Not converted inside a quote.',
+    ].join('\n'))
+
+    const alerts = [...container.querySelectorAll('.markdown-alert')]
+    expect(alerts.map(alert => alert.className)).toEqual([
+      'markdown-alert markdown-alert-note',
+      'markdown-alert markdown-alert-tip',
+      'markdown-alert markdown-alert-important',
+      'markdown-alert markdown-alert-warning',
+      'markdown-alert markdown-alert-caution',
+      'markdown-alert markdown-alert-note',
+      'markdown-alert markdown-alert-tip',
+    ])
+    expect(alerts.map(alert => alert.querySelector('.markdown-alert-title')?.textContent)).toEqual([
+      'Note', 'Tip', 'Important', 'Warning', 'Caution', 'Note', 'Tip',
+    ])
+    expect(alerts[0]!).toHaveTextContent('Useful info.')
+    expect(alerts[0]!.querySelector('strong')).toHaveTextContent('info')
+    expect(alerts[0]!.querySelector('svg.octicon-info')).not.toBeNull()
+    expect(alerts[1]!.querySelector('svg.octicon-light-bulb')).not.toBeNull()
+    expect(alerts[2]!.querySelector('svg.octicon-report')).not.toBeNull()
+    expect(alerts[3]!.querySelector('svg.octicon-alert')).not.toBeNull()
+    expect(alerts[4]!.querySelector('svg.octicon-stop')).not.toBeNull()
+    expect(alerts[3]!.querySelector('script')).toBeNull()
+    expect(alerts[3]!).toHaveTextContent('Be careful.')
+
+    expect([...container.querySelectorAll('.plaza-markdown > blockquote')]).toHaveLength(3)
+    expect(container.querySelector('blockquote blockquote')).toHaveTextContent('[!TIP]')
+    expect(container).toHaveTextContent('[!NOTE] Inline title')
+  })
+
   it('renders safe GitHub README HTML elements', () => {
-    const { container } = renderMarkdown('<details open><summary>More</summary><p>Use <kbd>Cmd</kbd><sup>2</sup><sub>n</sub><br>now.</p></details>\n\n<figure><img src="https://example.com/diagram.png" alt="Diagram"><figcaption>Caption</figcaption></figure>')
+    const { container } = renderMarkdown('<details open><summary>More</summary><p>Use <kbd>Cmd</kbd><sup>2</sup><sub>n</sub><br>now. <mark>Highlighted</mark></p></details>\n\n<figure><img src="https://example.com/diagram.png" alt="Diagram"><figcaption>Caption</figcaption></figure>')
     expect(container.querySelector('details')).toHaveAttribute('open')
     expect(container.querySelector('summary')).toHaveTextContent('More')
     expect(container.querySelector('kbd')).toHaveTextContent('Cmd')
@@ -49,6 +122,7 @@ describe('Markdown', () => {
     expect(container.querySelector('br')).not.toBeNull()
     expect(container.querySelector('figure')).not.toBeNull()
     expect(container.querySelector('figcaption')).toHaveTextContent('Caption')
+    expect(container.querySelector('mark')).toHaveTextContent('Highlighted')
     expect(screen.getByRole('img', { name: 'Diagram' })).toHaveAttribute('src', 'https://example.com/diagram.png')
   })
 
@@ -183,5 +257,19 @@ describe('Markdown', () => {
     expect(screen.getByRole('heading', { name: 'Intro' })).toHaveAttribute('id', 'plaza-md-intro')
     expect(screen.getByRole('link', { name: 'Intro' })).toHaveAttribute('href', '#user-content-intro')
     expect(container.querySelector('#user-content-intro')).not.toBeNull()
+  })
+
+  it('adds GitHub-style hover anchors to headings', () => {
+    const { container } = renderMarkdown('## Hello World\n\n### 中文标题')
+    const heading = container.querySelector('#plaza-md-hello-world')
+    const anchor = heading?.querySelector('a.plaza-heading-anchor')
+    expect(anchor).toHaveAttribute('href', '#plaza-md-hello-world')
+    expect(anchor).toHaveAttribute('aria-hidden', 'true')
+    expect(anchor).toHaveAttribute('tabindex', '-1')
+    expect(anchor?.querySelector('svg.octicon-link')).not.toBeNull()
+    expect(heading).toHaveTextContent('Hello World')
+    const anchors = container.querySelectorAll('a.plaza-heading-anchor')
+    expect(anchors).toHaveLength(2)
+    expect(anchors[1]).toHaveAttribute('href', '#plaza-md-中文标题')
   })
 })

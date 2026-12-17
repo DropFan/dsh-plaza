@@ -135,7 +135,7 @@ MVP 沿用官方每页 50 条和“显示更多”。禁止自动无限滚动。
 pluginMarket.readEntryDetail(url, name, version, language)
 ```
 
-详情支持 GitHub Flavored Markdown 和常见 README HTML；HTML 先经过 GitHub 风格白名单净化，脚本、事件属性、内联样式、iframe 和危险 URL 协议不会进入页面。渲染包含 GitHub 风格标题锚点与页内跳转、表格/任务列表/脚注、单波浪删除线、远程和相对图片，以及 `picture` 源与 `img srcset`；相对链接解析到对应仓库页面；多语言 README 的探测与读取由 Plaza 的只读 Host 路由完成，不改变官方详情 API。
+详情支持 GitHub Flavored Markdown 和常见 README HTML；HTML 先经过 GitHub 风格白名单净化，脚本、事件属性、内联样式、iframe 和危险 URL 协议不会进入页面。渲染包含 GitHub 风格标题锚点、悬停链接图标与页内跳转，表格/任务列表/脚注、单波浪删除线、`mark`、GitHub alerts、emoji shortcode、远程和相对图片，以及 `picture` 源与 `img srcset`；相对链接解析到对应仓库页面；多语言 README 的探测与读取由 Plaza 的只读 Host 路由完成，不改变官方详情 API。
 
 ## 7. 安装与管理
 
