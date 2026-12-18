@@ -1,5 +1,5 @@
-import React, { type ComponentPropsWithoutRef, type ReactNode } from 'react'
-import ReactMarkdown, { type Components, type UrlTransform } from 'react-markdown'
+import React, { type ComponentPropsWithoutRef, type ReactNode, useCallback, useMemo } from 'react'
+import ReactMarkdown, { type Components, type Options, type UrlTransform } from 'react-markdown'
 import { FenceCodeBlock, type MarkdownCodeLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import rehypeRaw from 'rehype-raw'
 import rehypeKatex from 'rehype-katex'
@@ -337,14 +337,17 @@ function markdownLink(props: ComponentPropsWithoutRef<'a'> & { readonly children
   )
 }
 
-export function Markdown({ source, resolveImage, resolveLink, codeLabels = DEFAULT_CODE_LABELS, mermaidLabels = DEFAULT_MERMAID_LABELS }: {
+const REMARK_PLUGINS: NonNullable<Options['remarkPlugins']> = [remarkGfm, remarkMath, remarkGithubEmoji]
+const REHYPE_PLUGINS: NonNullable<Options['rehypePlugins']> = [rehypeRaw, [rehypeSanitize, schema], rehypeKatex, rehypeGithubAlerts, rehypeReadmeAnchors]
+
+export const Markdown = React.memo(function Markdown({ source, resolveImage, resolveLink, codeLabels = DEFAULT_CODE_LABELS, mermaidLabels = DEFAULT_MERMAID_LABELS }: {
   readonly source: string
   readonly resolveImage: (path: string) => string | undefined
   readonly resolveLink?: ((path: string) => string | undefined) | undefined
   readonly codeLabels?: MarkdownCodeLabels | undefined
   readonly mermaidLabels?: MermaidLabels | undefined
 }) {
-  const transformUrl: UrlTransform = (url, key, node) => {
+  const transformUrl = useCallback<UrlTransform>((url, key, node) => {
     if (node.tagName === 'img' && key === 'src') {
       if (relativeDestination(url)) return resolveImage(url) ?? ''
       return safeRemoteImage(url) ?? ''
@@ -359,8 +362,8 @@ export function Markdown({ source, resolveImage, resolveLink, codeLabels = DEFAU
       return resolved === undefined ? '' : safeExternal(resolved) ?? ''
     }
     return ''
-  }
-  const components: Components = {
+  }, [resolveImage, resolveLink])
+  const components = useMemo<Components>(() => ({
     a: ({ node: _node, ...props }) => markdownLink(props),
     pre: ({ node, children }) => {
       const first = node?.children[0]
@@ -391,12 +394,12 @@ export function Markdown({ source, resolveImage, resolveLink, codeLabels = DEFAU
       const srcSet = resolveSrcSet(props.srcSet, resolveImage)
       return srcSet === undefined ? null : <source {...props} srcSet={srcSet} />
     },
-  }
+  }), [resolveImage, resolveLink, codeLabels, mermaidLabels])
   return (
     <div className="plaza-markdown">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath, remarkGithubEmoji]}
-        rehypePlugins={[rehypeRaw, [rehypeSanitize, schema], rehypeKatex, rehypeGithubAlerts, rehypeReadmeAnchors]}
+        remarkPlugins={REMARK_PLUGINS}
+        rehypePlugins={REHYPE_PLUGINS}
         components={components}
         urlTransform={transformUrl}
       >
@@ -404,4 +407,4 @@ export function Markdown({ source, resolveImage, resolveLink, codeLabels = DEFAU
       </ReactMarkdown>
     </div>
   )
-}
+})

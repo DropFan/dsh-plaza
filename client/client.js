@@ -63639,8 +63639,20 @@ function markdownLink(props) {
 		]
 	});
 }
-function Markdown({ source, resolveImage, resolveLink, codeLabels = DEFAULT_CODE_LABELS, mermaidLabels = DEFAULT_MERMAID_LABELS }) {
-	const transformUrl = (url, key, node$1) => {
+const REMARK_PLUGINS = [
+	remarkGfm,
+	remarkMath,
+	remarkGithubEmoji
+];
+const REHYPE_PLUGINS = [
+	rehypeRaw,
+	[rehypeSanitize, schema],
+	rehypeKatex,
+	rehypeGithubAlerts,
+	rehypeReadmeAnchors
+];
+const Markdown = react.default.memo(function Markdown$2({ source, resolveImage, resolveLink, codeLabels = DEFAULT_CODE_LABELS, mermaidLabels = DEFAULT_MERMAID_LABELS }) {
+	const transformUrl = (0, react.useCallback)((url, key, node$1) => {
 		if (node$1.tagName === "img" && key === "src") {
 			if (relativeDestination(url)) return resolveImage(url) ?? "";
 			return safeRemoteImage(url) ?? "";
@@ -63655,23 +63667,13 @@ function Markdown({ source, resolveImage, resolveLink, codeLabels = DEFAULT_CODE
 			return resolved === void 0 ? "" : safeExternal(resolved) ?? "";
 		}
 		return "";
-	};
+	}, [resolveImage, resolveLink]);
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 		className: "plaza-markdown",
 		children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Markdown$1, {
-			remarkPlugins: [
-				remarkGfm,
-				remarkMath,
-				remarkGithubEmoji
-			],
-			rehypePlugins: [
-				rehypeRaw,
-				[rehypeSanitize, schema],
-				rehypeKatex,
-				rehypeGithubAlerts,
-				rehypeReadmeAnchors
-			],
-			components: {
+			remarkPlugins: REMARK_PLUGINS,
+			rehypePlugins: REHYPE_PLUGINS,
+			components: (0, react.useMemo)(() => ({
 				a: ({ node: _node,...props }) => markdownLink(props),
 				pre: ({ node: node$1, children: children$1 }) => {
 					const first = node$1?.children[0];
@@ -63712,12 +63714,17 @@ function Markdown({ source, resolveImage, resolveLink, codeLabels = DEFAULT_CODE
 						srcSet
 					});
 				}
-			},
+			}), [
+				resolveImage,
+				resolveLink,
+				codeLabels,
+				mermaidLabels
+			]),
 			urlTransform: transformUrl,
 			children: source
 		})
 	});
-}
+});
 
 //#endregion
 //#region src/client/controller.ts
@@ -64281,14 +64288,26 @@ function readmeLinkResolver(entry, version$2, origin) {
 function resolve(ctx, value, fallback) {
 	return value === void 0 ? fallback : ctx.locale.resolveText(value);
 }
+const dateFormatters = /* @__PURE__ */ new Map();
+const dateTimeFormatters = /* @__PURE__ */ new Map();
 function formatDate(timestamp, language) {
-	return new Intl.DateTimeFormat(language, { dateStyle: "medium" }).format(/* @__PURE__ */ new Date(timestamp * 1e3));
+	let formatter = dateFormatters.get(language);
+	if (formatter === void 0) {
+		formatter = new Intl.DateTimeFormat(language, { dateStyle: "medium" });
+		dateFormatters.set(language, formatter);
+	}
+	return formatter.format(/* @__PURE__ */ new Date(timestamp * 1e3));
 }
 function formatDateTime(timestamp, language) {
-	return new Intl.DateTimeFormat(language, {
-		dateStyle: "medium",
-		timeStyle: "short"
-	}).format(new Date(timestamp));
+	let formatter = dateTimeFormatters.get(language);
+	if (formatter === void 0) {
+		formatter = new Intl.DateTimeFormat(language, {
+			dateStyle: "medium",
+			timeStyle: "short"
+		});
+		dateTimeFormatters.set(language, formatter);
+	}
+	return formatter.format(new Date(timestamp));
 }
 function compatibilityText(version$2, t) {
 	if (version$2.compatibility.compatible) return t("compatible");
@@ -64328,7 +64347,8 @@ function PluginIcon({ entry }) {
 		}) : entry.name.slice(0, 1).toUpperCase()
 	});
 }
-function Card({ entry, onOpen, onInstall, onOpenInstalled, ctx, t, language, labels, category }) {
+const EMPTY_LABELS = {};
+const Card = react.default.memo(function Card$1({ entry, onOpen, onInstall, onOpenInstalled, ctx, t, language, labels, category }) {
 	const version$2 = presentedVersion(entry);
 	const shownLabels = entry.metadata.labels.slice(0, 2);
 	const status = entry.installation.status;
@@ -64339,7 +64359,7 @@ function Card({ entry, onOpen, onInstall, onOpenInstalled, ctx, t, language, lab
 			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
 				className: "plaza-card-main",
 				type: "button",
-				onClick: onOpen,
+				onClick: () => onOpen(entry, document.activeElement),
 				"aria-label": `${t("details")}: ${entry.name}`,
 				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(PluginIcon, { entry }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
 					className: "plaza-card-copy",
@@ -64382,7 +64402,7 @@ function Card({ entry, onOpen, onInstall, onOpenInstalled, ctx, t, language, lab
 				disabled: !versionInstallable(version$2),
 				onClick: (event) => {
 					event.stopPropagation();
-					onInstall();
+					onInstall(entry, version$2);
 				},
 				children: t("install")
 			}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
@@ -64390,13 +64410,13 @@ function Card({ entry, onOpen, onInstall, onOpenInstalled, ctx, t, language, lab
 				className: "plaza-action",
 				onClick: (event) => {
 					event.stopPropagation();
-					onOpenInstalled();
+					onOpenInstalled(entry);
 				},
 				children: status === "update-available" ? t("update") : status === "provided" ? t("provided") : t("installed")
 			})] })
 		]
 	});
-}
+});
 const README_TIMEOUT_MS = 12e3;
 function readmeVariants(value) {
 	if (typeof value !== "object" || value === null || !("variants" in value) || !Array.isArray(value.variants)) return void 0;
@@ -64432,9 +64452,11 @@ function documentBase() {
 }
 function Plaza({ ctx, controller, t, install, update, openPackage }) {
 	const state = (0, react.useSyncExternalStore)(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
-	const localeSnapshot = (0, react.useSyncExternalStore)(ctx.locale.subscribe.bind(ctx.locale), ctx.locale.getSnapshot.bind(ctx.locale), ctx.locale.getSnapshot.bind(ctx.locale));
-	const [preferences, setPreferences] = (0, react.useState)(() => typeof localStorage === "undefined" ? DEFAULT_PREFERENCES : readPreferences(localStorage));
-	const preferencesRef = (0, react.useRef)(preferences);
+	const subscribeLocale = (0, react.useCallback)((listener) => ctx.locale.subscribe(listener), [ctx.locale]);
+	const getLocaleSnapshot = (0, react.useCallback)(() => ctx.locale.getSnapshot(), [ctx.locale]);
+	const localeSnapshot = (0, react.useSyncExternalStore)(subscribeLocale, getLocaleSnapshot, getLocaleSnapshot);
+	const [initialPreferences] = (0, react.useState)(() => typeof localStorage === "undefined" ? DEFAULT_PREFERENCES : readPreferences(localStorage));
+	const preferencesRef = (0, react.useRef)(initialPreferences);
 	const [source, setSourceState] = (0, react.useState)("");
 	const sourceRef = (0, react.useRef)("");
 	const setSource = (url) => {
@@ -64443,7 +64465,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 	};
 	const [query, setQuery] = (0, react.useState)(INITIAL_QUERY);
 	const [draft, setDraft] = (0, react.useState)("");
-	const [view, setViewState] = (0, react.useState)(preferences.view);
+	const [view, setViewState] = (0, react.useState)(initialPreferences.view);
 	const [selected, setSelected] = (0, react.useState)(null);
 	const [editingSources, setEditingSources] = (0, react.useState)(false);
 	const [sourceDraft, setSourceDraft] = (0, react.useState)("");
@@ -64472,7 +64494,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 	(0, react.useEffect)(() => {
 		controller.loadIndexes().then((indexes) => {
 			if (indexes === null) return;
-			const preferred = preferences.selectedSource;
+			const preferred = preferencesRef.current.selectedSource;
 			const url = preferred && indexes.some((index$2) => index$2.url === preferred) ? preferred : indexes[0]?.url ?? "";
 			if (!url) return;
 			if (url !== preferred) save({
@@ -64536,7 +64558,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 	(0, react.useEffect)(() => {
 		if (!restoringScroll.current || status !== "ready" || !source) return;
 		restoringScroll.current = false;
-		requestAnimationFrame(() => scrollRef.current?.scrollTo({ top: sourcePreference(preferences, source).scrollY }));
+		requestAnimationFrame(() => scrollRef.current?.scrollTo({ top: sourcePreference(preferencesRef.current, source).scrollY }));
 	}, [status, source]);
 	(0, react.useEffect)(() => {
 		if (!source || draft === query.text) return;
@@ -64602,19 +64624,22 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 		}, DETAIL_TIMEOUT_MS);
 		return () => window.clearTimeout(timer);
 	}, [detail?.status, detailRequest]);
-	const save = (next) => {
+	const save = (0, react.useCallback)((next) => {
 		preferencesRef.current = next;
-		setPreferences(next);
 		writePreferences(localStorage, next);
-	};
-	const remember = (patch$4) => {
-		if (source) save(updateSourcePreference(preferencesRef.current, source, patch$4));
-	};
-	const rememberScroll = () => remember({
-		scrollY: scrollPosition.current,
-		loadedCount: result?.entries.length ?? PAGE_SIZE
-	});
-	const applyQuery = (next) => {
+	}, []);
+	const remember = (0, react.useCallback)((patch$4) => {
+		const currentSource = sourceRef.current;
+		if (currentSource) save(updateSourcePreference(preferencesRef.current, currentSource, patch$4));
+	}, [save]);
+	const rememberScroll = (0, react.useCallback)(() => {
+		const count = controller.getSnapshot().listing?.value?.entries.length ?? PAGE_SIZE;
+		remember({
+			scrollY: scrollPosition.current,
+			loadedCount: count
+		});
+	}, [controller, remember]);
+	const applyQuery = (0, react.useCallback)((next) => {
 		setQuery(next);
 		setDraft(next.text);
 		remember({
@@ -64622,8 +64647,8 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 			loadedCount: PAGE_SIZE,
 			scrollY: 0
 		});
-		controller.load(source, next);
-	};
+		controller.load(sourceRef.current, next);
+	}, [controller, remember]);
 	const chooseSource = (url) => {
 		rememberScroll();
 		const saved = sourcePreference(preferencesRef.current, url);
@@ -64644,26 +64669,29 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 			view: next
 		});
 	};
-	const installVersion = (entry, version$2) => {
+	const installVersion = (0, react.useCallback)((entry, version$2) => {
 		requestInstall(install, entry, version$2, resolve(ctx, entry.title, entry.name));
-	};
-	const updateVersion = (entry, version$2) => {
+	}, [ctx, install]);
+	const updateVersion = (0, react.useCallback)((entry, version$2) => {
 		requestUpdate(update, entry, version$2);
-	};
-	const readDetail = async (entry) => {
+	}, [update]);
+	const readDetail = (0, react.useCallback)(async (entry) => {
 		setDetailRequest((value) => value + 1);
 		setDetail({ status: "loading" });
 		const version$2 = presentedVersion(entry);
 		const answer = await controller.readDetail(sourceRef.current, entry.name, version$2.version, language);
 		if (answer !== null) setDetail(answer);
-	};
-	const openDetail = async (entry, target) => {
+	}, [controller, language]);
+	const openDetail = (0, react.useCallback)(async (entry, target) => {
 		returnFocus.current = target;
 		rememberScroll();
 		selectedRef.current = entry;
 		setSelected(entry);
 		await readDetail(entry);
-	};
+	}, [rememberScroll, readDetail]);
+	const openInstalled = (0, react.useCallback)((entry) => {
+		openPackage(entry.name);
+	}, [openPackage]);
 	const closeDetail = () => {
 		controller.invalidateDetails();
 		selectedRef.current = null;
@@ -64729,18 +64757,39 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 	const labels = Object.entries(metadata?.labels ?? {});
 	const sortKeys = Object.entries(metadata?.sortKeys ?? {});
 	const chips = filterChips(query);
-	const visibleEntries = result === null ? [] : filterEntries(result.entries, query);
+	const visibleEntries = (0, react.useMemo)(() => result === null ? [] : filterEntries(result.entries, query), [result, query]);
 	const usesLocalFilters = query.compatibility !== "all" || query.installation !== "all";
 	const currentIndex = state.indexes.find((index$2) => index$2.url === source);
+	const selectedVersion = selected === null ? void 0 : presentedVersion(selected);
+	const activeReadme = detailDoc !== void 0 && readme?.doc === detailDoc ? readme : null;
+	const selectedVariant = activeReadme?.selected == null ? void 0 : activeReadme.variants.find((variant) => variant.language === activeReadme.selected);
+	const shown = selectedVariant ?? detailDoc;
+	const resolveLink = (0, react.useMemo)(() => selected === null || selectedVersion === void 0 || shown === void 0 || shown.origin === "locale" ? void 0 : readmeLinkResolver(selected, selectedVersion, shown.origin), [
+		selected,
+		selectedVersion,
+		shown
+	]);
+	const resolveImage = (0, react.useCallback)((path$2) => {
+		if (shown === void 0) return void 0;
+		return selectedVariant === void 0 ? detailImage(shown.document, path$2) : readmeImage(shown.document, path$2);
+	}, [shown, selectedVariant]);
+	const copyLabel = t("copyCode");
+	const copiedLabel = t("copiedCode");
+	const codeLabels = (0, react.useMemo)(() => ({
+		copyLabel,
+		copiedLabel
+	}), [copyLabel, copiedLabel]);
+	const mermaidLoading = t("mermaidLoading");
+	const mermaidError = t("mermaidError");
+	const mermaidLabels = (0, react.useMemo)(() => ({
+		loading: mermaidLoading,
+		error: mermaidError
+	}), [mermaidLoading, mermaidError]);
 	if (selected !== null) {
 		const version$2 = presentedVersion(selected);
 		const doc = detailDoc;
-		const activeReadme = doc !== void 0 && readme?.doc === doc ? readme : null;
-		const selectedVariant = activeReadme?.selected == null ? void 0 : activeReadme.variants.find((variant) => variant.language === activeReadme.selected);
 		const matchedLanguage = doc === void 0 ? void 0 : activeReadme?.variants.find((variant) => variant.markdown === doc.markdown)?.language;
 		const readmeLanguage = activeReadme?.selected ?? matchedLanguage;
-		const shown = selectedVariant ?? doc;
-		const resolveLink = shown === void 0 || shown.origin === "locale" ? void 0 : readmeLinkResolver(selected, version$2, shown.origin);
 		const chooseReadme = (next) => {
 			if (doc === void 0 || activeReadme === null) return;
 			const variant = activeReadme.variants.find((item) => item.language === next);
@@ -64838,15 +64887,9 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Markdown, {
 						source: shown.markdown,
 						resolveLink,
-						resolveImage: (path$2) => selectedVariant === void 0 ? detailImage(shown.document, path$2) : readmeImage(shown.document, path$2),
-						codeLabels: {
-							copyLabel: t("copyCode"),
-							copiedLabel: t("copiedCode")
-						},
-						mermaidLabels: {
-							loading: t("mermaidLoading"),
-							error: t("mermaidError")
-						}
+						resolveImage,
+						codeLabels,
+						mermaidLabels
 					})] })
 				}),
 				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
@@ -65242,13 +65285,13 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 					className: view === "grid" ? "plaza-grid" : "plaza-list",
 					children: visibleEntries.map((entry) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Card, {
 						entry,
-						onOpen: () => void openDetail(entry, document.activeElement),
-						onInstall: () => installVersion(entry, presentedVersion(entry)),
-						onOpenInstalled: () => openPackage(entry.name),
+						onOpen: openDetail,
+						onInstall: installVersion,
+						onOpenInstalled: openInstalled,
 						ctx,
 						t,
 						language,
-						labels: metadata?.labels ?? {},
+						labels: metadata?.labels ?? EMPTY_LABELS,
 						category: entry.metadata.category ? metadata?.categories[entry.metadata.category]?.title : void 0
 					}, entry.name))
 				}),

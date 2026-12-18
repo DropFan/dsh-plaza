@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import type { MarketEntry, MarketIndexSummary, PluginDetail, PluginTabProps } from './contracts.js'
 import type { ClientContext } from './contracts.js'
@@ -27,12 +27,25 @@ function resolve(ctx: ClientContext, value: LocalizedText | undefined, fallback:
   return value === undefined ? fallback : ctx.locale.resolveText(value)
 }
 
+const dateFormatters = new Map<string, Intl.DateTimeFormat>()
+const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>()
+
 function formatDate(timestamp: number, language: string): string {
-  return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(timestamp * 1000))
+  let formatter = dateFormatters.get(language)
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat(language, { dateStyle: 'medium' })
+    dateFormatters.set(language, formatter)
+  }
+  return formatter.format(new Date(timestamp * 1000))
 }
 
 function formatDateTime(timestamp: number, language: string): string {
-  return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(timestamp))
+  let formatter = dateTimeFormatters.get(language)
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' })
+    dateTimeFormatters.set(language, formatter)
+  }
+  return formatter.format(new Date(timestamp))
 }
 
 function compatibilityText(version: MarketVersion, t: PlazaProps['t']): string {
@@ -73,8 +86,13 @@ function PluginIcon({ entry }: { readonly entry: MarketEntry }) {
     : entry.name.slice(0, 1).toUpperCase()}</span>
 }
 
-function Card({ entry, onOpen, onInstall, onOpenInstalled, ctx, t, language, labels, category }: {
-  readonly entry: MarketEntry; onOpen(): void; onInstall(): void; onOpenInstalled(): void
+const EMPTY_LABELS: Readonly<Record<string, { readonly title: LocalizedText }>> = {}
+
+const Card = React.memo(function Card({ entry, onOpen, onInstall, onOpenInstalled, ctx, t, language, labels, category }: {
+  readonly entry: MarketEntry
+  readonly onOpen: (entry: MarketEntry, target: HTMLElement) => void
+  readonly onInstall: (entry: MarketEntry, version: MarketVersion) => void
+  readonly onOpenInstalled: (entry: MarketEntry) => void
   readonly ctx: ClientContext; readonly t: PlazaProps['t']; readonly language: string
   readonly labels: Readonly<Record<string, { readonly title: LocalizedText }>>; readonly category: LocalizedText | undefined
 }) {
@@ -82,7 +100,7 @@ function Card({ entry, onOpen, onInstall, onOpenInstalled, ctx, t, language, lab
   const shownLabels = entry.metadata.labels.slice(0, 2)
   const status = entry.installation.status
   return <article className="plaza-card" data-market-entry={entry.name}>
-    <button className="plaza-card-main" type="button" onClick={onOpen} aria-label={`${t('details')}: ${entry.name}`}>
+    <button className="plaza-card-main" type="button" onClick={() => onOpen(entry, document.activeElement as HTMLElement)} aria-label={`${t('details')}: ${entry.name}`}>
       <PluginIcon entry={entry} />
       <span className="plaza-card-copy">
         <strong>{resolve(ctx, entry.title, entry.name)}</strong>
@@ -99,11 +117,11 @@ function Card({ entry, onOpen, onInstall, onOpenInstalled, ctx, t, language, lab
     <footer>
       <span className="plaza-status"><span>{compatibilityText(version, t)}</span><span>{installationText(entry, t)}</span></span>
       {status === 'not-installed'
-        ? <button type="button" className="plaza-action" disabled={!versionInstallable(version)} onClick={event => { event.stopPropagation(); onInstall() }}>{t('install')}</button>
-        : <button type="button" className="plaza-action" onClick={event => { event.stopPropagation(); onOpenInstalled() }}>{status === 'update-available' ? t('update') : status === 'provided' ? t('provided') : t('installed')}</button>}
+        ? <button type="button" className="plaza-action" disabled={!versionInstallable(version)} onClick={event => { event.stopPropagation(); onInstall(entry, version) }}>{t('install')}</button>
+        : <button type="button" className="plaza-action" onClick={event => { event.stopPropagation(); onOpenInstalled(entry) }}>{status === 'update-available' ? t('update') : status === 'provided' ? t('provided') : t('installed')}</button>}
     </footer>
   </article>
-}
+})
 
 type FoundDetail = Extract<PluginDetail, { status: 'found' }>
 
@@ -147,15 +165,17 @@ function documentBase(): string { return typeof document === 'undefined' ? 'http
 
 export function Plaza({ ctx, controller, t, install, update, openPackage }: PlazaProps) {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
-  const localeSnapshot = useSyncExternalStore(ctx.locale.subscribe.bind(ctx.locale), ctx.locale.getSnapshot.bind(ctx.locale), ctx.locale.getSnapshot.bind(ctx.locale))
-  const [preferences, setPreferences] = useState<PlazaPreferences>(() => typeof localStorage === 'undefined' ? DEFAULT_PREFERENCES : readPreferences(localStorage))
-  const preferencesRef = useRef(preferences)
+  const subscribeLocale = useCallback((listener: () => void) => ctx.locale.subscribe(listener), [ctx.locale])
+  const getLocaleSnapshot = useCallback(() => ctx.locale.getSnapshot(), [ctx.locale])
+  const localeSnapshot = useSyncExternalStore(subscribeLocale, getLocaleSnapshot, getLocaleSnapshot)
+  const [initialPreferences] = useState<PlazaPreferences>(() => typeof localStorage === 'undefined' ? DEFAULT_PREFERENCES : readPreferences(localStorage))
+  const preferencesRef = useRef(initialPreferences)
   const [source, setSourceState] = useState('')
   const sourceRef = useRef('')
   const setSource = (url: string) => { sourceRef.current = url; setSourceState(url) }
   const [query, setQuery] = useState<PlazaQuery>(INITIAL_QUERY)
   const [draft, setDraft] = useState('')
-  const [view, setViewState] = useState<ViewMode>(preferences.view)
+  const [view, setViewState] = useState<ViewMode>(initialPreferences.view)
   const [selected, setSelected] = useState<MarketEntry | null>(null)
   const [editingSources, setEditingSources] = useState(false)
   const [sourceDraft, setSourceDraft] = useState('')
@@ -182,7 +202,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
   useEffect(() => {
     void controller.loadIndexes().then(indexes => {
       if (indexes === null) return
-      const preferred = preferences.selectedSource
+      const preferred = preferencesRef.current.selectedSource
       const url = preferred && indexes.some(index => index.url === preferred) ? preferred : indexes[0]?.url ?? ''
       if (!url) return
       if (url !== preferred) save({ ...preferencesRef.current, selectedSource: url })
@@ -216,7 +236,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
   useEffect(() => {
     if (!restoringScroll.current || status !== 'ready' || !source) return
     restoringScroll.current = false
-    requestAnimationFrame(() => scrollRef.current?.scrollTo({ top: sourcePreference(preferences, source).scrollY }))
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ top: sourcePreference(preferencesRef.current, source).scrollY }))
   }, [status, source])
   useEffect(() => {
     if (!source || draft === query.text) return
@@ -263,12 +283,20 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     return () => window.clearTimeout(timer)
   }, [detail?.status, detailRequest])
 
-  const save = (next: PlazaPreferences) => { preferencesRef.current = next; setPreferences(next); writePreferences(localStorage, next) }
-  const remember = (patch: Parameters<typeof updateSourcePreference>[2]) => { if (source) save(updateSourcePreference(preferencesRef.current, source, patch)) }
-  const rememberScroll = () => remember({ scrollY: scrollPosition.current, loadedCount: result?.entries.length ?? PAGE_SIZE })
-  const applyQuery = (next: PlazaQuery) => {
-    setQuery(next); setDraft(next.text); remember({ query: next, loadedCount: PAGE_SIZE, scrollY: 0 }); void controller.load(source, next)
-  }
+  const save = useCallback((next: PlazaPreferences) => {
+    preferencesRef.current = next; writePreferences(localStorage, next)
+  }, [])
+  const remember = useCallback((patch: Parameters<typeof updateSourcePreference>[2]) => {
+    const currentSource = sourceRef.current
+    if (currentSource) save(updateSourcePreference(preferencesRef.current, currentSource, patch))
+  }, [save])
+  const rememberScroll = useCallback(() => {
+    const count = controller.getSnapshot().listing?.value?.entries.length ?? PAGE_SIZE
+    remember({ scrollY: scrollPosition.current, loadedCount: count })
+  }, [controller, remember])
+  const applyQuery = useCallback((next: PlazaQuery) => {
+    setQuery(next); setDraft(next.text); remember({ query: next, loadedCount: PAGE_SIZE, scrollY: 0 }); void controller.load(sourceRef.current, next)
+  }, [controller, remember])
   const chooseSource = (url: string) => {
     rememberScroll()
     const saved = sourcePreference(preferencesRef.current, url)
@@ -276,23 +304,24 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     save({ ...preferencesRef.current, selectedSource: url }); void controller.load(url, saved.query, saved.loadedCount)
   }
   const setView = (next: ViewMode) => { setViewState(next); save({ ...preferencesRef.current, view: next }) }
-  const installVersion = (entry: MarketEntry, version: MarketVersion) => {
+  const installVersion = useCallback((entry: MarketEntry, version: MarketVersion) => {
     requestInstall(install, entry, version, resolve(ctx, entry.title, entry.name))
-  }
-  const updateVersion = (entry: MarketEntry, version: MarketVersion) => {
+  }, [ctx, install])
+  const updateVersion = useCallback((entry: MarketEntry, version: MarketVersion) => {
     requestUpdate(update, entry, version)
-  }
-  const readDetail = async (entry: MarketEntry) => {
+  }, [update])
+  const readDetail = useCallback(async (entry: MarketEntry) => {
     setDetailRequest(value => value + 1)
     setDetail({ status: 'loading' })
     const version = presentedVersion(entry)
     const answer = await controller.readDetail(sourceRef.current, entry.name, version.version, language)
     if (answer !== null) setDetail(answer)
-  }
-  const openDetail = async (entry: MarketEntry, target: HTMLElement) => {
+  }, [controller, language])
+  const openDetail = useCallback(async (entry: MarketEntry, target: HTMLElement) => {
     returnFocus.current = target; rememberScroll(); selectedRef.current = entry; setSelected(entry)
     await readDetail(entry)
-  }
+  }, [rememberScroll, readDetail])
+  const openInstalled = useCallback((entry: MarketEntry) => { openPackage(entry.name) }, [openPackage])
   const closeDetail = () => {
     controller.invalidateDetails(); selectedRef.current = null; setSelected(null); setDetail(null)
     requestAnimationFrame(() => { returnFocus.current?.focus(); const top = sourcePreference(preferencesRef.current, source).scrollY; scrollRef.current?.scrollTo({ top }) })
@@ -330,21 +359,36 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
   const labels = Object.entries(metadata?.labels ?? {})
   const sortKeys = Object.entries(metadata?.sortKeys ?? {})
   const chips = filterChips(query)
-  const visibleEntries = result === null ? [] : filterEntries(result.entries, query)
+  const visibleEntries = useMemo(() => result === null ? [] : filterEntries(result.entries, query), [result, query])
   const usesLocalFilters = query.compatibility !== 'all' || query.installation !== 'all'
   const currentIndex = state.indexes.find(index => index.url === source)
+
+  const selectedVersion = selected === null ? undefined : presentedVersion(selected)
+  const activeReadme = detailDoc !== undefined && readme?.doc === detailDoc ? readme : null
+  const selectedVariant = activeReadme?.selected == null
+    ? undefined : activeReadme.variants.find(variant => variant.language === activeReadme.selected)
+  const shown = selectedVariant ?? detailDoc
+  const resolveLink = useMemo(
+    () => selected === null || selectedVersion === undefined || shown === undefined || shown.origin === 'locale'
+      ? undefined : readmeLinkResolver(selected, selectedVersion, shown.origin),
+    [selected, selectedVersion, shown],
+  )
+  const resolveImage = useCallback((path: string) => {
+    if (shown === undefined) return undefined
+    return selectedVariant === undefined ? detailImage(shown.document, path) : readmeImage(shown.document, path)
+  }, [shown, selectedVariant])
+  const copyLabel = t('copyCode')
+  const copiedLabel = t('copiedCode')
+  const codeLabels = useMemo(() => ({ copyLabel, copiedLabel }), [copyLabel, copiedLabel])
+  const mermaidLoading = t('mermaidLoading')
+  const mermaidError = t('mermaidError')
+  const mermaidLabels = useMemo(() => ({ loading: mermaidLoading, error: mermaidError }), [mermaidLoading, mermaidError])
 
   if (selected !== null) {
     const version = presentedVersion(selected)
     const doc = detailDoc
-    const activeReadme = doc !== undefined && readme?.doc === doc ? readme : null
-    const selectedVariant = activeReadme?.selected == null
-      ? undefined : activeReadme.variants.find(variant => variant.language === activeReadme.selected)
     const matchedLanguage = doc === undefined ? undefined : activeReadme?.variants.find(variant => variant.markdown === doc.markdown)?.language
     const readmeLanguage = activeReadme?.selected ?? matchedLanguage
-    const shown = selectedVariant ?? doc
-    const resolveLink = shown === undefined || shown.origin === 'locale'
-      ? undefined : readmeLinkResolver(selected, version, shown.origin)
     const chooseReadme = (next: ReadmeLanguage) => {
       if (doc === undefined || activeReadme === null) return
       const variant = activeReadme.variants.find(item => item.language === next)
@@ -364,7 +408,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
         <div><dt>{t('compatibility')}</dt><dd>{compatibilityText(version, t)}</dd></div>
         <div><dt>{t('publishDate')}</dt><dd>{formatDate(version.publishTimestamp, language)}</dd></div>
       </dl>
-      <div className="plaza-detail-body">{detail?.status === 'loading' || detail === null ? t('detailLoading') : detail.status === 'error' ? <><p>{t(detail.failure === 'timeout' ? 'detailTimeout' : 'detailError')}</p><button onClick={() => void readDetail(selected)}>{t('retry')}</button></> : shown === undefined ? t('noDetail') : <><div className="plaza-detail-origin-row"><p className="plaza-detail-origin">{t('detailOrigin', { origin: detailOriginText(shown.origin, t) })}</p>{activeReadme !== null && <div className="plaza-readme-switch" role="group" aria-label={t('readmeLanguage')}>{activeReadme.variants.map(item => <button key={item.language} type="button" aria-pressed={readmeLanguage === item.language} title={item.language} onClick={() => chooseReadme(item.language)}>{readmeLanguageLabel(item.language)}</button>)}</div>}</div><Markdown source={shown.markdown} resolveLink={resolveLink} resolveImage={path => selectedVariant === undefined ? detailImage(shown.document, path) : readmeImage(shown.document, path)} codeLabels={{ copyLabel: t('copyCode'), copiedLabel: t('copiedCode') }} mermaidLabels={{ loading: t('mermaidLoading'), error: t('mermaidError') }} /></>}</div>
+      <div className="plaza-detail-body">{detail?.status === 'loading' || detail === null ? t('detailLoading') : detail.status === 'error' ? <><p>{t(detail.failure === 'timeout' ? 'detailTimeout' : 'detailError')}</p><button onClick={() => void readDetail(selected)}>{t('retry')}</button></> : shown === undefined ? t('noDetail') : <><div className="plaza-detail-origin-row"><p className="plaza-detail-origin">{t('detailOrigin', { origin: detailOriginText(shown.origin, t) })}</p>{activeReadme !== null && <div className="plaza-readme-switch" role="group" aria-label={t('readmeLanguage')}>{activeReadme.variants.map(item => <button key={item.language} type="button" aria-pressed={readmeLanguage === item.language} title={item.language} onClick={() => chooseReadme(item.language)}>{readmeLanguageLabel(item.language)}</button>)}</div>}</div><Markdown source={shown.markdown} resolveLink={resolveLink} resolveImage={resolveImage} codeLabels={codeLabels} mermaidLabels={mermaidLabels} /></>}</div>
       <section className="plaza-versions" aria-labelledby="plaza-versions-title">
         <h3 id="plaza-versions-title">{t('versions')}</h3>
         <ul>{selected.versions.map(item => {
@@ -403,7 +447,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     {labels.length > 0 && <fieldset className={`plaza-labels${filtersOpen ? ' plaza-labels-open' : ''}`}><legend>{t('labels')}</legend>{labels.map(([id, item]) => <label key={id}><input type="checkbox" checked={query.labels.includes(id)} onChange={() => applyQuery({ ...query, labels: toggleLabel(query.labels, id) })} />{resolve(ctx, item.title, id)}</label>)}</fieldset>}
     {activeFilterCount(query) > 0 && <div className="plaza-chips">{query.text && <button aria-label={t('removeFilter', { name: query.text })} onClick={() => applyQuery(withText(query, ''))}>“{query.text}” ×</button>}{chips.map(chip => <button key={`${chip.kind}:${chip.id}`} aria-label={t('removeFilter', { name: chip.id })} onClick={() => applyQuery(removeFilterChip(query, chip))}>{chip.id} ×</button>)}{query.compatibility !== 'all' && <button onClick={() => applyQuery({ ...query, compatibility: 'all' })}>{compatibilityFilterText(query.compatibility, t)} ×</button>}{query.installation !== 'all' && <button onClick={() => applyQuery({ ...query, installation: 'all' })}>{installationFilterText(query.installation, t)} ×</button>}<button onClick={() => applyQuery(INITIAL_QUERY)}>{t('clear')}</button></div>}
     <div className="plaza-result-meta" aria-live="polite">{result && (usesLocalFilters ? t('filteredResults', { visible: visibleEntries.length, total: result.total }) : t('results', { count: result.total }))}{result && <span>{t('indexFetchedAt', { date: formatDateTime(result.fetchedAt, language) })}</span>}</div>
-    {status === 'error' ? <div className="plaza-state">{t('error')}<button onClick={() => void controller.load(source, query, Math.max(PAGE_SIZE, result?.entries.length ?? PAGE_SIZE))}>{t('retry')}</button></div> : status === 'loading' && !result ? <div className="plaza-state">{t('loading')}</div> : status === 'empty' || visibleEntries.length === 0 ? <div className="plaza-state">{t('empty')}{activeFilterCount(query) > 0 && <button type="button" onClick={() => applyQuery(INITIAL_QUERY)}>{t('clear')}</button>}</div> : <div className={view === 'grid' ? 'plaza-grid' : 'plaza-list'}>{visibleEntries.map(entry => <Card key={entry.name} entry={entry} onOpen={() => void openDetail(entry, document.activeElement as HTMLElement)} onInstall={() => installVersion(entry, presentedVersion(entry))} onOpenInstalled={() => openPackage(entry.name)} ctx={ctx} t={t} language={language} labels={metadata?.labels ?? {}} category={entry.metadata.category ? metadata?.categories[entry.metadata.category]?.title : undefined} />)}</div>}
+    {status === 'error' ? <div className="plaza-state">{t('error')}<button onClick={() => void controller.load(source, query, Math.max(PAGE_SIZE, result?.entries.length ?? PAGE_SIZE))}>{t('retry')}</button></div> : status === 'loading' && !result ? <div className="plaza-state">{t('loading')}</div> : status === 'empty' || visibleEntries.length === 0 ? <div className="plaza-state">{t('empty')}{activeFilterCount(query) > 0 && <button type="button" onClick={() => applyQuery(INITIAL_QUERY)}>{t('clear')}</button>}</div> : <div className={view === 'grid' ? 'plaza-grid' : 'plaza-list'}>{visibleEntries.map(entry => <Card key={entry.name} entry={entry} onOpen={openDetail} onInstall={installVersion} onOpenInstalled={openInstalled} ctx={ctx} t={t} language={language} labels={metadata?.labels ?? EMPTY_LABELS} category={entry.metadata.category ? metadata?.categories[entry.metadata.category]?.title : undefined} />)}</div>}
     {result?.nextOffset != null && <button className="plaza-more" type="button" disabled={status === 'more'} onClick={() => void showMore()}>{status === 'more' ? t('loading') : t('more')}</button>}
   </div></section>
 }
