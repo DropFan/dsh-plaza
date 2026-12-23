@@ -335,4 +335,70 @@ describe('PlazaController', () => {
     expect(listener).toHaveBeenCalledOnce()
     expect(controller.getSnapshot()).toMatchObject({ indexesStatus: 'loading', indexes: [] })
   })
+
+  it('cancels a local scan after the current page and continues from the partial result', async () => {
+    const { controller, search } = setup()
+    const url = 'https://example.test/index.json'
+    const second = deferred<RemoteResult<MarketSearchResult>>()
+    search
+      .mockResolvedValueOnce(ok(result(['first-page'], 10, 1)))
+      .mockReturnValueOnce(second.promise)
+      .mockResolvedValueOnce(ok(result(['second-page'], 10, null)))
+
+    const loading = controller.load(url, { ...INITIAL_QUERY, installation: 'installed' })
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(controller.getSnapshot().listing?.scanning).toBe(true)
+    expect(controller.cancelScan()).toBe(true)
+    expect(controller.getSnapshot().listing).toMatchObject({ status: 'stopped', scanning: false })
+    expect(controller.cancelScan()).toBe(false)
+
+    second.resolve(ok(result(['ignored-page'], 10, null)))
+    await loading
+    expect(controller.getSnapshot().listing).toMatchObject({ status: 'stopped', scanning: false })
+    expect(controller.getSnapshot().listing?.value?.entries.map(entry => entry.name)).toEqual(['first-page'])
+
+    await controller.continueScan()
+
+    expect(search).toHaveBeenNthCalledWith(3, url, expect.objectContaining({ offset: 1, limit: 100, fetchedAt: 10 }))
+    expect(controller.getSnapshot().listing).toMatchObject({ status: 'ready', scanning: false })
+    expect(controller.getSnapshot().listing?.value?.entries.map(entry => entry.name)).toEqual(['first-page', 'second-page'])
+  })
+
+  it('restarts a local scan when cancelled before its first page arrives', async () => {
+    const { controller, search } = setup()
+    const url = 'https://example.test/index.json'
+    const stale = deferred<RemoteResult<MarketSearchResult>>()
+    search
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValueOnce(ok(result(['fresh-page'], 10, null)))
+
+    const loading = controller.load(url, { ...INITIAL_QUERY, compatibility: 'compatible' })
+    expect(controller.cancelScan()).toBe(true)
+    stale.resolve(ok(result(['stale-page'], 10, 1)))
+    await loading
+    expect(controller.getSnapshot().listing?.value).toBeNull()
+
+    await controller.continueScan()
+
+    expect(search).toHaveBeenLastCalledWith(url, expect.objectContaining({ offset: 0, limit: 100 }))
+    expect(controller.getSnapshot().listing).toMatchObject({ status: 'ready', scanning: false })
+    expect(controller.getSnapshot().listing?.value?.entries.map(entry => entry.name)).toEqual(['fresh-page'])
+  })
+
+  it('refreshes a listing and its index metadata without changing the query', async () => {
+    const { controller, listIndexes, search } = setup()
+    const url = 'https://example.test/index.json'
+    listIndexes.mockResolvedValue({ ok: true, value: [{ url, title: 'Test' }] })
+    search.mockResolvedValue(ok(result(['plugin'], 1, null)))
+    await controller.load(url, INITIAL_QUERY)
+    search.mockClear()
+    listIndexes.mockClear()
+
+    await controller.refresh(url, INITIAL_QUERY, 100)
+
+    expect(search).toHaveBeenCalledWith(url, expect.objectContaining({ offset: 0, limit: 100, refresh: true }))
+    expect(listIndexes).toHaveBeenCalledOnce()
+    expect(controller.getSnapshot().listing).toMatchObject({ status: 'ready', scanning: false })
+  })
 })

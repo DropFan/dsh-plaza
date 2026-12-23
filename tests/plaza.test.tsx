@@ -276,6 +276,140 @@ describe('Plaza lifecycle', () => {
     expect(openPackage).toHaveBeenCalledWith('plugin')
   })
 
+  it('shows filter scan progress and resumes after a stopped scan', async () => {
+    const url = 'https://example.test/index.json'
+    const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url, title: 'Test' }] })
+    const { ctx, taskCenter } = context(listIndexes)
+    const base = marketResult()
+    const template = base.entries[0]!
+    const initialEntries = Array.from({ length: 120 }, (_, index) => ({ ...template, name: `initial-${index}` }))
+    ctx.remote.pluginMarket.search.mockImplementation((_url: string, options: { offset: number; limit: number }) => {
+      const end = options.offset + options.limit
+      return Promise.resolve({
+        ok: true,
+        value: { ...base, total: initialEntries.length, nextOffset: end < initialEntries.length ? end : null, entries: initialEntries.slice(options.offset, end) },
+      })
+    })
+    const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+    await screen.findByLabelText('details: initial-0')
+    expect(screen.getByRole('button', { name: 'more' })).toBeInTheDocument()
+
+    const scanEntries = [0, 1].map(index => ({ ...template, name: `scan-${index}` }))
+    let resolveSecond!: (value: unknown) => void
+    const second = new Promise(resolve => { resolveSecond = resolve })
+    const firstPage = { ...base, total: 2, nextOffset: 1, entries: [scanEntries[0]!] }
+    const secondPage = { ...base, total: 2, nextOffset: null, entries: [scanEntries[1]!] }
+    ctx.remote.pluginMarket.search.mockReset()
+    ctx.remote.pluginMarket.search.mockResolvedValueOnce({ ok: true, value: firstPage }).mockReturnValueOnce(second)
+    fireEvent.change(screen.getByLabelText('installationFilter'), { target: { value: 'update-available' } })
+
+    expect(await screen.findByLabelText('scanProgressLabel')).toBeInTheDocument()
+    await waitFor(() => expect(controller.getSnapshot().listing?.value?.entries).toHaveLength(1))
+    expect(screen.getByRole('button', { name: 'cancelScan' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'more' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'cancelScan' }))
+    expect(await screen.findByText('scanStoppedResults')).toBeInTheDocument()
+    expect(screen.getByText('scanStoppedHint')).toBeInTheDocument()
+    expect(controller.getSnapshot().listing).toMatchObject({ status: 'stopped', scanning: false })
+    expect(controller.getSnapshot().listing?.value?.entries.map(entry => entry.name)).toEqual(['scan-0'])
+    expect(screen.queryByRole('button', { name: 'more' })).toBeNull()
+
+    await act(async () => { resolveSecond({ ok: true, value: secondPage }); await second })
+    expect(controller.getSnapshot().listing?.value?.entries.map(entry => entry.name)).toEqual(['scan-0'])
+
+    ctx.remote.pluginMarket.search.mockResolvedValueOnce({ ok: true, value: secondPage })
+    fireEvent.click(screen.getByRole('button', { name: 'continueScan' }))
+    await waitFor(() => expect(controller.getSnapshot().listing?.status).toBe('ready'))
+    expect(screen.getByLabelText('details: scan-0')).toBeInTheDocument()
+    expect(screen.getByLabelText('details: scan-1')).toBeInTheDocument()
+    expect(screen.queryByLabelText('scanProgressLabel')).toBeNull()
+    expect(ctx.remote.pluginMarket.search).toHaveBeenLastCalledWith(url, expect.objectContaining({ offset: 1, limit: 100, fetchedAt: 1 }))
+  })
+
+  it('refreshes the selected index while keeping the active query, view, and scroll position', async () => {
+    const url = 'https://example.test/index.json'
+    const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url, title: 'Test' }] })
+    const { ctx, taskCenter } = context(listIndexes)
+    ctx.remote.pluginMarket.search.mockResolvedValue({ ok: true, value: marketResult() })
+    const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
+    const { container } = render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+    await screen.findByLabelText('details: plugin')
+
+    fireEvent.click(screen.getByRole('button', { name: 'viewList' }))
+    expect(screen.getByRole('button', { name: 'viewList' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.change(screen.getByLabelText('sort'), { target: { value: 'published' } })
+    await waitFor(() => expect(ctx.remote.pluginMarket.search).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByLabelText('sort')).toHaveValue('published'))
+    const refresh = screen.getByRole('button', { name: 'refreshIndex' })
+    await waitFor(() => expect(refresh).toBeEnabled())
+
+    const scroller = container.querySelector('.plaza-scroll') as HTMLElement
+    fireEvent.scroll(scroller, { target: { scrollTop: 137 } })
+    const scrollTo = HTMLElement.prototype.scrollTo as unknown as ReturnType<typeof vi.fn>
+    scrollTo.mockClear()
+    fireEvent.click(refresh)
+
+    await waitFor(() => expect(ctx.remote.pluginMarket.search).toHaveBeenCalledTimes(3))
+    expect(ctx.remote.pluginMarket.search).toHaveBeenLastCalledWith(url, expect.objectContaining({
+      refresh: true, offset: 0, sort: { kind: 'published', direction: 'desc' },
+    }))
+    await waitFor(() => expect(listIndexes).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 137 }))
+    expect(screen.getByRole('button', { name: 'viewList' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('sort')).toHaveValue('published')
+  })
+
+  it('refreshes all currently loaded pages without resetting the restored query and view', async () => {
+    const url = 'https://example.test/index.json'
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => { storage.set(key, value) },
+    })
+    const sort = { kind: 'published' as const, direction: 'desc' as const }
+    localStorage.setItem('dsh-plaza:preferences:v1', JSON.stringify({
+      view: 'list', selectedSource: url,
+      sources: { [url]: { query: { ...INITIAL_QUERY, sort }, loadedCount: 150, scrollY: 137 } },
+    }))
+    const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url, title: 'Test' }] })
+    const { ctx, taskCenter } = context(listIndexes)
+    const base = marketResult()
+    const entries = Array.from({ length: 150 }, (_, index) => ({ ...base.entries[0], name: `plugin-${index}` }))
+    ctx.remote.pluginMarket.search.mockImplementation((_url: string, options: { offset: number; limit: number }) => {
+      const end = options.offset + options.limit
+      return Promise.resolve({ ok: true, value: { ...base, total: 150, nextOffset: end < 150 ? end : null, entries: entries.slice(options.offset, end) } })
+    })
+    const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
+    const { container } = render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(100))
+    fireEvent.click(screen.getByRole('button', { name: 'more' }))
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(150))
+    expect(ctx.remote.pluginMarket.search).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('button', { name: 'viewList' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('sort')).toHaveValue('published')
+
+    const scroller = container.querySelector('.plaza-scroll') as HTMLElement
+    fireEvent.scroll(scroller, { target: { scrollTop: 137 } })
+    const scrollTo = HTMLElement.prototype.scrollTo as unknown as ReturnType<typeof vi.fn>
+    scrollTo.mockClear()
+    ctx.remote.pluginMarket.search.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'refreshIndex' }))
+
+    await waitFor(() => expect(ctx.remote.pluginMarket.search).toHaveBeenCalledTimes(2))
+    expect(ctx.remote.pluginMarket.search.mock.calls[0]).toEqual([url, expect.objectContaining({
+      offset: 0, limit: 100, refresh: true, sort,
+    })])
+    expect(ctx.remote.pluginMarket.search.mock.calls[1]).toEqual([url, expect.objectContaining({ offset: 100, limit: 50 })])
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(150))
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 137 }))
+    await waitFor(() => expect(listIndexes).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('button', { name: 'viewList' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('sort')).toHaveValue('published')
+  })
+
   it('survives React StrictMode effect replay and shows empty-source state', async () => {
     const { ctx, listIndexes, taskCenter } = context()
     const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn() } } as never)

@@ -42,7 +42,7 @@ pnpm check
 ## 当前限制
 
 - 契约由运行中的 DSH、升级指南、实时 `cordis_inspect` 和已发布类型包交叉核对。
-- 当前已实现列表、组合查询、规则网格/列表、详情图片路由与多语言 README 切换，以及每来源查询、兼容性/安装状态筛选、已加载数量和滚动位置恢复；启用客户端筛选时会自动读取服务端查询的全部分页。
+- 当前已实现列表、组合查询、规则网格/列表、详情图片路由与多语言 README 切换，以及每来源查询、兼容性/安装状态筛选、已加载数量和滚动位置恢复；启用客户端筛选时会自动读取服务端查询的全部分页，显示扫描进度，可取消并继续扫描；显式刷新当前索引时保留查询、视图和滚动位置。
 - 已呈现 Format 1 与官方 Market Remote 提供的插件元数据、推荐/已安装版本、逐版本兼容要求与精确来源、详情来源、索引说明/错误/读取时间。
 - 详情使用 `react-markdown`、`remark-gfm`、`remark-math`、`rehype-raw`、`rehype-sanitize`、`rehype-katex` 渲染 GFM（含单波浪删除线、脚注、表格和任务列表）、GitHub alerts、emoji shortcode、`mark`、常见 README HTML 和 KaTeX 数学公式；脚本、事件属性、内联样式、iframe 和危险协议会被移除。代码块复用 DSH primitives 的 `FenceCodeBlock` 做语法高亮；Mermaid 代码块按需加载 `client/mermaid.min.js`，以 `securityLevel: 'strict'` 渲染 SVG，失败时回退显示源码。标题生成 GitHub 风格锚点、悬停链接图标并支持页内跳转；远程图片通过浏览器加载，包内图片走只读详情路由，`picture` 的 `source` 与 `img` 的 `srcset`/`sizes` 同样受路径校验保护；相对链接按 README 来源解析到对应 GitHub/GitLab 仓库文件，无法确定时保留为不可点击文本。
 - README 切换保留官方详情作为默认内容，只在发布包或仓库至少提供两种语言的 README 时显示；支持 `README.zh-CN.md`、`README_JA.md`、`README.es.md` 等常见命名，并结合文件内容识别基础 README 的语言。语言识别与变体选择逻辑在 `src/shared/readme.ts`。探测支持 npm 公共源、github.com 与 gitlab.com，其它私有源回退为仅官方详情。

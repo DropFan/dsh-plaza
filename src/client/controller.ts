@@ -24,7 +24,8 @@ function sameServerQuery(left: PlazaQuery, right: PlazaQuery): boolean {
 export interface ListingState {
   readonly url: string
   readonly query: PlazaQuery
-  readonly status: 'loading' | 'more' | 'ready' | 'error'
+  readonly status: 'loading' | 'more' | 'ready' | 'error' | 'stopped'
+  readonly scanning: boolean
   readonly value: MarketSearchResult | null
   readonly answeredQuery: PlazaQuery | null
 }
@@ -53,6 +54,7 @@ export class PlazaController {
   private indexesRead = 0
   private listingRead = 0
   private detailRead = 0
+  private scanResumable = false
   private readonly detailCache = new Map<string, PluginDetail>()
   private fastestRegistry: Promise<boolean> | null = null
 
@@ -110,8 +112,16 @@ export class PlazaController {
     const read = ++this.listingRead
     const kept = this.state.listing?.url === url ? this.state.listing.value : null
     const answeredQuery = this.state.listing?.url === url ? this.state.listing.answeredQuery : null
-    this.patch({ listing: { url, query, status: 'loading', value: kept, answeredQuery } })
-    let value: MarketSearchResult | null = null
+    this.scanResumable = false
+    this.patch({ listing: { url, query, status: 'loading', scanning: hasLocalFilters(query), value: kept, answeredQuery } })
+    await this.followPages(read, url, query, count, refresh, null, kept, answeredQuery)
+  }
+
+  private async followPages(
+    read: number, url: string, query: PlazaQuery, count: number, refresh: boolean,
+    initial: MarketSearchResult | null, fallback: MarketSearchResult | null, fallbackAnswered: PlazaQuery | null,
+  ): Promise<void> {
+    let value = initial
     let restarted = false
     const local = hasLocalFilters(query)
     while (value === null || (value.nextOffset !== null && (local || value.entries.length < count))) {
@@ -119,20 +129,55 @@ export class PlazaController {
       const remaining = local ? MAX_PAGE_SIZE : count - offset
       const answer = await this.page(url, query, offset, Math.min(MAX_PAGE_SIZE, remaining), value?.fetchedAt, refresh && value === null && !restarted)
       if (!this.current(read, this.listingRead)) return
-      if (!answer.ok) { this.patch({ listing: { url, query, status: 'error', value: kept, answeredQuery } }); return }
+      if (!answer.ok) {
+        this.scanResumable = false
+        this.patch({ listing: { url, query, status: 'error', scanning: false, value: fallback, answeredQuery: fallbackAnswered } })
+        return
+      }
       if (value === null || answer.value.fetchedAt === value.fetchedAt) {
         value = value === null ? answer.value : { ...answer.value, entries: [...value.entries, ...answer.value.entries] }
-        if (local) this.patch({ listing: { url, query, status: 'loading', value, answeredQuery: null } })
+        if (local) {
+          this.scanResumable = true
+          this.patch({ listing: { url, query, status: 'loading', scanning: true, value, answeredQuery: null } })
+        }
       } else if (!restarted) {
         restarted = true
         value = null
-        if (local) this.patch({ listing: { url, query, status: 'loading', value: null, answeredQuery: null } })
+        this.scanResumable = false
+        if (local) this.patch({ listing: { url, query, status: 'loading', scanning: true, value: null, answeredQuery: null } })
       } else {
-        this.patch({ listing: { url, query, status: 'error', value: kept, answeredQuery } })
+        this.scanResumable = false
+        this.patch({ listing: { url, query, status: 'error', scanning: false, value: fallback, answeredQuery: fallbackAnswered } })
         return
       }
     }
-    this.patch({ listing: { url, query, status: 'ready', value, answeredQuery: query } })
+    this.scanResumable = false
+    this.patch({ listing: { url, query, status: 'ready', scanning: false, value, answeredQuery: query } })
+  }
+
+  cancelScan(): boolean {
+    const listing = this.state.listing
+    if (listing === null || listing.status !== 'loading' || listing.scanning !== true) return false
+    this.listingRead++
+    this.patch({ listing: { ...listing, status: 'stopped', scanning: false, answeredQuery: null } })
+    return true
+  }
+
+  async continueScan(): Promise<void> {
+    const listing = this.state.listing
+    if (listing === null || listing.status !== 'stopped' || listing.scanning !== false) return
+    if (listing.value === null || listing.value.nextOffset === null || !this.scanResumable) {
+      await this.load(listing.url, listing.query)
+      return
+    }
+    const read = ++this.listingRead
+    this.patch({ listing: { ...listing, status: 'loading', scanning: true } })
+    await this.followPages(read, listing.url, listing.query, 0, false, listing.value, listing.value, null)
+  }
+
+  async refresh(url: string, query: PlazaQuery, count = PAGE_SIZE): Promise<void> {
+    await this.load(url, query, count, true)
+    await this.loadIndexes()
   }
 
   async more(): Promise<void> {
@@ -148,7 +193,7 @@ export class PlazaController {
       await this.load(url, query, value.entries.length + PAGE_SIZE)
       return
     }
-    this.patch({ listing: { url, query, status: 'ready', value: { ...answer.value, entries: [...value.entries, ...answer.value.entries] }, answeredQuery: query } })
+    this.patch({ listing: { url, query, status: 'ready', scanning: false, value: { ...answer.value, entries: [...value.entries, ...answer.value.entries] }, answeredQuery: query } })
   }
 
   refilter(query: PlazaQuery): boolean {
@@ -156,7 +201,7 @@ export class PlazaController {
     if (listing === null || listing.value === null || listing.value.nextOffset !== null || listing.answeredQuery === null
       || !sameServerQuery(listing.answeredQuery, query)) return false
     this.listingRead++
-    this.patch({ listing: { url: listing.url, query, status: 'ready', value: listing.value, answeredQuery: query } })
+    this.patch({ listing: { url: listing.url, query, status: 'ready', scanning: false, value: listing.value, answeredQuery: query } })
     return true
   }
 
