@@ -132,7 +132,17 @@ interface ReadmeState {
 }
 
 const README_TIMEOUT_MS = 12_000
+const README_CACHE_LIMIT = 8
 const RENDER_BATCH = 100
+
+function rememberReadme(cache: Map<string, readonly ReadmeVariant[]>, key: string, variants: readonly ReadmeVariant[]): void {
+  cache.delete(key)
+  cache.set(key, variants)
+  if (cache.size > README_CACHE_LIMIT) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
+}
 
 function readmeVariants(value: unknown): readonly ReadmeVariant[] | undefined {
   if (typeof value !== 'object' || value === null || !('variants' in value) || !Array.isArray(value.variants)) return undefined
@@ -188,6 +198,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
   const [detail, setDetail] = useState<DetailState | null>(null)
   const [detailRequest, setDetailRequest] = useState(0)
   const [readme, setReadme] = useState<ReadmeState | null>(null)
+  const readmeCache = useRef(new Map<string, readonly ReadmeVariant[]>())
   const scrollRef = useRef<HTMLDivElement>(null)
   const scrollPosition = useRef(0)
   const returnFocus = useRef<HTMLElement | null>(null)
@@ -231,7 +242,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     const disposers = [
       ctx.remote.$on('plugin-market/changed', () => { void controller.sourcesChanged() }),
       ctx.remote.$on('plugin-manager/changed', () => { const listing = controller.getSnapshot().listing; if (listing) void controller.load(listing.url, listing.query, Math.max(PAGE_SIZE, listing.value?.entries.length ?? PAGE_SIZE)) }),
-      ctx.on('connection/reset' as never, () => { setDetail(null); void controller.connectionReset().then(() => { const entry = selectedRef.current; if (entry !== null) void readDetail(entry) }) }),
+      ctx.on('connection/reset' as never, () => { readmeCache.current.clear(); setDetail(null); void controller.connectionReset().then(() => { const entry = selectedRef.current; if (entry !== null) void readDetail(entry) }) }),
     ]
     return () => { for (const dispose of disposers) dispose() }
   }, [controller, ctx])
@@ -260,6 +271,12 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
       setReadme(null)
       return
     }
+    const key = `${sourceRef.current}\u0000${selected.name}\u0000${presentedVersion(selected).version}\u0000${detailDoc.origin}`
+    const cached = readmeCache.current.get(key)
+    if (cached !== undefined) {
+      setReadme({ doc: detailDoc, variants: cached, selected: null })
+      return
+    }
     setReadme(null)
     const abort = new AbortController()
     const timer = window.setTimeout(() => abort.abort(), README_TIMEOUT_MS)
@@ -271,7 +288,10 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     void fetch(url, { signal: abort.signal }).then(async response => {
       if (!response.ok) return
       const variants = readmeVariants(await response.json() as unknown)
-      if (variants !== undefined && !abort.signal.aborted) setReadme({ doc: detailDoc, variants, selected: null })
+      if (variants !== undefined && !abort.signal.aborted) {
+        rememberReadme(readmeCache.current, key, variants)
+        setReadme({ doc: detailDoc, variants, selected: null })
+      }
     }).catch(() => {})
     return () => { window.clearTimeout(timer); abort.abort() }
   }, [detailDoc, selected, source, language])

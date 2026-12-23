@@ -237,6 +237,58 @@ describe('PlazaController', () => {
     )
   })
 
+  it('reuses a ready detail for the same plugin, version and language', async () => {
+    const { controller, readEntryDetail, fastest } = setup()
+    readEntryDetail.mockResolvedValue({ ok: true, value: { status: 'none' } })
+    const first = await controller.readDetail('https://example.test/index.json', 'plugin', '1.0.0', 'en')
+    const second = await controller.readDetail('https://example.test/index.json', 'plugin', '1.0.0', 'en')
+    expect(second).toEqual(first)
+    expect(readEntryDetail).toHaveBeenCalledOnce()
+    expect(fastest).toHaveBeenCalledOnce()
+
+    await controller.readDetail('https://example.test/index.json', 'plugin', '1.0.0', 'zh')
+    expect(readEntryDetail).toHaveBeenCalledTimes(2)
+    expect(fastest).toHaveBeenCalledOnce()
+
+    controller.invalidateDetails()
+    await controller.readDetail('https://example.test/index.json', 'plugin', '1.0.0', 'en')
+    expect(readEntryDetail).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not cache a failed detail read and retries it', async () => {
+    const { controller, readEntryDetail } = setup()
+    readEntryDetail.mockResolvedValueOnce({ ok: false, error: { code: 'plugin-market/network' } })
+    await expect(controller.readDetail('https://example.test/index.json', 'plugin', '1.0.0', 'en'))
+      .resolves.toEqual({ status: 'error', failure: 'remote' })
+    readEntryDetail.mockResolvedValue({ ok: true, value: { status: 'none' } })
+    await expect(controller.readDetail('https://example.test/index.json', 'plugin', '1.0.0', 'en'))
+      .resolves.toEqual({ status: 'ready', detail: { status: 'none' } })
+    expect(readEntryDetail).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries the registry probe after an unavailable answer', async () => {
+    const { controller, readEntryDetail, fastest } = setup()
+    fastest.mockResolvedValueOnce({ ok: false, error: { code: 'plugin-market/network' } })
+    readEntryDetail.mockResolvedValue({ ok: true, value: { status: 'none' } })
+    await controller.readDetail('https://example.test/index.json', 'plugin', '1.0.0', 'en')
+    await controller.readDetail('https://example.test/index.json', 'plugin', '1.0.0', 'zh')
+    expect(fastest).toHaveBeenCalledTimes(2)
+    expect(readEntryDetail).toHaveBeenNthCalledWith(1, 'https://example.test/index.json', 'plugin', '1.0.0', 'en', { npmFileSources: [] })
+    expect(readEntryDetail).toHaveBeenNthCalledWith(2, 'https://example.test/index.json', 'plugin', '1.0.0', 'zh', { npmFileSources: ['npmmirror'] })
+  })
+
+  it('clears cached details when the connection resets', async () => {
+    const { controller, listIndexes, search, readEntryDetail } = setup()
+    listIndexes.mockResolvedValue({ ok: true, value: [{ url: 'https://example.test/index.json' }] })
+    search.mockResolvedValue(ok(result(['plugin'], 1, null)))
+    readEntryDetail.mockResolvedValue({ ok: true, value: { status: 'none' } })
+    await controller.load('https://example.test/index.json', INITIAL_QUERY)
+    await controller.readDetail('https://example.test/index.json', 'plugin', '1.0.0', 'en')
+    await controller.connectionReset()
+    await controller.readDetail('https://example.test/index.json', 'plugin', '1.0.0', 'en')
+    expect(readEntryDetail).toHaveBeenCalledTimes(2)
+  })
+
   it('settles a hanging detail read as a retryable timeout', async () => {
     vi.useFakeTimers()
     const { controller, readEntryDetail } = setup()

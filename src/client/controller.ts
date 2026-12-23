@@ -42,6 +42,8 @@ export type DetailState =
 
 export const DETAIL_TIMEOUT_MS = 70_000
 
+const DETAIL_CACHE_LIMIT = 40
+
 const INITIAL: PlazaState = { indexes: [], indexesStatus: 'idle', listing: null }
 
 export class PlazaController {
@@ -51,6 +53,8 @@ export class PlazaController {
   private indexesRead = 0
   private listingRead = 0
   private detailRead = 0
+  private readonly detailCache = new Map<string, PluginDetail>()
+  private fastestRegistry: Promise<boolean> | null = null
 
   constructor(private readonly remote: ClientContext['remote']) {}
 
@@ -66,6 +70,8 @@ export class PlazaController {
     this.indexesRead++
     this.listingRead++
     this.detailRead++
+    this.detailCache.clear()
+    this.fastestRegistry = null
     this.listeners.clear()
   }
 
@@ -156,22 +162,51 @@ export class PlazaController {
 
   async readDetail(url: string, name: string, version: string, language: string): Promise<DetailState | null> {
     const read = ++this.detailRead
+    const key = `${url}\u0000${name}\u0000${version}\u0000${language}`
+    const cached = this.detailCache.get(key)
+    if (cached !== undefined) return { status: 'ready', detail: cached }
     let timer: ReturnType<typeof setTimeout> | undefined
     const timeout = new Promise<'timeout'>(resolve => { timer = setTimeout(() => resolve('timeout'), DETAIL_TIMEOUT_MS) })
-    let npmFileSources: 'npmmirror'[] = []
-    const fastest = await this.remote.pluginRegistryProbe.fastest()
+    const fastest = await this.npmMirror()
     if (!this.current(read, this.detailRead)) return null
-    if (fastest.ok && fastest.value === 'https://registry.npmmirror.com/') npmFileSources = ['npmmirror']
+    const npmFileSources: 'npmmirror'[] = fastest ? ['npmmirror'] : []
     const answer = await Promise.race([
       this.remote.pluginMarket.readEntryDetail(url, name, version, language, { npmFileSources }), timeout,
     ])
     if (timer !== undefined) clearTimeout(timer)
     if (!this.current(read, this.detailRead)) return null
     if (answer === 'timeout') return { status: 'error', failure: 'timeout' }
-    return answer.ok ? { status: 'ready', detail: answer.value } : { status: 'error', failure: 'remote' }
+    if (!answer.ok) return { status: 'error', failure: 'remote' }
+    this.rememberDetail(key, answer.value)
+    return { status: 'ready', detail: answer.value }
   }
 
   invalidateDetails(): void { this.detailRead++ }
+
+  private rememberDetail(key: string, detail: PluginDetail): void {
+    this.detailCache.delete(key)
+    this.detailCache.set(key, detail)
+    if (this.detailCache.size > DETAIL_CACHE_LIMIT) {
+      const oldest = this.detailCache.keys().next().value
+      if (oldest !== undefined) this.detailCache.delete(oldest)
+    }
+  }
+
+  private npmMirror(): Promise<boolean> {
+    if (this.fastestRegistry === null) {
+      this.fastestRegistry = Promise.resolve()
+        .then(() => this.remote.pluginRegistryProbe.fastest())
+        .then(answer => {
+          if (answer.ok && answer.value === 'https://registry.npmmirror.com/') return true
+          this.fastestRegistry = null
+          return false
+        }, () => {
+          this.fastestRegistry = null
+          return false
+        })
+    }
+    return this.fastestRegistry
+  }
 
   async sourcesChanged(): Promise<void> {
     await this.loadIndexes()
@@ -180,6 +215,8 @@ export class PlazaController {
   async connectionReset(): Promise<void> {
     this.listingRead++
     this.invalidateDetails()
+    this.detailCache.clear()
+    this.fastestRegistry = null
     const indexes = await this.loadIndexes()
     const listing = this.state.listing
     if (indexes !== null && listing !== null && indexes.some(index => index.url === listing.url)) {

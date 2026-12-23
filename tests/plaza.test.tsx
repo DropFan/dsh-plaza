@@ -160,6 +160,26 @@ describe('Plaza lifecycle', () => {
     expect(ctx.remote.pluginMarket.readEntryDetail).toHaveBeenCalledTimes(1)
   })
 
+  it('reuses cached README variants when the same detail is reopened', async () => {
+    const official = '# Plugin\n\nEnglish README body.'
+    const { ctx, fetchMock } = await openDetail(
+      { status: 'found', origin: 'readme', markdown: official, document: 'doc-official' },
+      { variants: [
+        { language: 'zh', origin: 'readme', path: 'README.zh-CN.md', markdown: '# 中文\n\n中文 README 正文。', document: 'doc-zh' },
+        { language: 'en', origin: 'readme', path: 'README.md', markdown: official, document: 'doc-en' },
+      ] },
+    )
+    expect(await screen.findByRole('group', { name: 'readmeLanguage' })).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: /back/u }))
+    await screen.findByLabelText('details: plugin')
+    fireEvent.click(screen.getByLabelText('details: plugin'))
+    expect(await screen.findByRole('group', { name: 'readmeLanguage' })).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(ctx.remote.pluginMarket.readEntryDetail).toHaveBeenCalledTimes(1)
+  })
+
   it('shows a switch for every detected README language', async () => {
     const official = '# Plugin\n\nEnglish README body.'
     const { fetchMock } = await openDetail(

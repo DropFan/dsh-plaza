@@ -63741,6 +63741,7 @@ function sameServerQuery(left, right) {
 	return left.sort.kind === "published" ? right.sort.kind === "published" && left.sort.direction === right.sort.direction : true;
 }
 const DETAIL_TIMEOUT_MS = 7e4;
+const DETAIL_CACHE_LIMIT = 40;
 const INITIAL = {
 	indexes: [],
 	indexesStatus: "idle",
@@ -63753,6 +63754,8 @@ var PlazaController = class {
 	indexesRead = 0;
 	listingRead = 0;
 	detailRead = 0;
+	detailCache = /* @__PURE__ */ new Map();
+	fastestRegistry = null;
 	constructor(remote) {
 		this.remote = remote;
 	}
@@ -63768,6 +63771,8 @@ var PlazaController = class {
 		this.indexesRead++;
 		this.listingRead++;
 		this.detailRead++;
+		this.detailCache.clear();
+		this.fastestRegistry = null;
 		this.listeners.clear();
 	}
 	async setIndexes(urls) {
@@ -63918,14 +63923,19 @@ var PlazaController = class {
 	}
 	async readDetail(url, name$1, version$2, language) {
 		const read = ++this.detailRead;
+		const key = `${url}\u0000${name$1}\u0000${version$2}\u0000${language}`;
+		const cached = this.detailCache.get(key);
+		if (cached !== void 0) return {
+			status: "ready",
+			detail: cached
+		};
 		let timer;
 		const timeout = new Promise((resolve$1) => {
 			timer = setTimeout(() => resolve$1("timeout"), DETAIL_TIMEOUT_MS);
 		});
-		let npmFileSources = [];
-		const fastest = await this.remote.pluginRegistryProbe.fastest();
+		const fastest = await this.npmMirror();
 		if (!this.current(read, this.detailRead)) return null;
-		if (fastest.ok && fastest.value === "https://registry.npmmirror.com/") npmFileSources = ["npmmirror"];
+		const npmFileSources = fastest ? ["npmmirror"] : [];
 		const answer = await Promise.race([this.remote.pluginMarket.readEntryDetail(url, name$1, version$2, language, { npmFileSources }), timeout]);
 		if (timer !== void 0) clearTimeout(timer);
 		if (!this.current(read, this.detailRead)) return null;
@@ -63933,16 +63943,37 @@ var PlazaController = class {
 			status: "error",
 			failure: "timeout"
 		};
-		return answer.ok ? {
-			status: "ready",
-			detail: answer.value
-		} : {
+		if (!answer.ok) return {
 			status: "error",
 			failure: "remote"
+		};
+		this.rememberDetail(key, answer.value);
+		return {
+			status: "ready",
+			detail: answer.value
 		};
 	}
 	invalidateDetails() {
 		this.detailRead++;
+	}
+	rememberDetail(key, detail) {
+		this.detailCache.delete(key);
+		this.detailCache.set(key, detail);
+		if (this.detailCache.size > DETAIL_CACHE_LIMIT) {
+			const oldest = this.detailCache.keys().next().value;
+			if (oldest !== void 0) this.detailCache.delete(oldest);
+		}
+	}
+	npmMirror() {
+		if (this.fastestRegistry === null) this.fastestRegistry = Promise.resolve().then(() => this.remote.pluginRegistryProbe.fastest()).then((answer) => {
+			if (answer.ok && answer.value === "https://registry.npmmirror.com/") return true;
+			this.fastestRegistry = null;
+			return false;
+		}, () => {
+			this.fastestRegistry = null;
+			return false;
+		});
+		return this.fastestRegistry;
 	}
 	async sourcesChanged() {
 		await this.loadIndexes();
@@ -63950,6 +63981,8 @@ var PlazaController = class {
 	async connectionReset() {
 		this.listingRead++;
 		this.invalidateDetails();
+		this.detailCache.clear();
+		this.fastestRegistry = null;
 		const indexes = await this.loadIndexes();
 		const listing = this.state.listing;
 		if (indexes !== null && listing !== null && indexes.some((index$2) => index$2.url === listing.url)) await this.load(listing.url, listing.query, Math.max(PAGE_SIZE, listing.value?.entries.length ?? PAGE_SIZE));
@@ -64454,7 +64487,16 @@ const Card = react.default.memo(function Card$1({ entry, onOpen, onInstall, onOp
 	});
 });
 const README_TIMEOUT_MS = 12e3;
+const README_CACHE_LIMIT = 8;
 const RENDER_BATCH = 100;
+function rememberReadme(cache, key, variants) {
+	cache.delete(key);
+	cache.set(key, variants);
+	if (cache.size > README_CACHE_LIMIT) {
+		const oldest = cache.keys().next().value;
+		if (oldest !== void 0) cache.delete(oldest);
+	}
+}
 function readmeVariants(value) {
 	if (typeof value !== "object" || value === null || !("variants" in value) || !Array.isArray(value.variants)) return void 0;
 	const items = value.variants;
@@ -64514,6 +64556,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 	const [detail, setDetail] = (0, react.useState)(null);
 	const [detailRequest, setDetailRequest] = (0, react.useState)(0);
 	const [readme, setReadme] = (0, react.useState)(null);
+	const readmeCache = (0, react.useRef)(/* @__PURE__ */ new Map());
 	const scrollRef = (0, react.useRef)(null);
 	const scrollPosition = (0, react.useRef)(0);
 	const returnFocus = (0, react.useRef)(null);
@@ -64582,6 +64625,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 				if (listing) controller.load(listing.url, listing.query, Math.max(PAGE_SIZE, listing.value?.entries.length ?? PAGE_SIZE));
 			}),
 			ctx.on("connection/reset", () => {
+				readmeCache.current.clear();
 				setDetail(null);
 				controller.connectionReset().then(() => {
 					const entry = selectedRef.current;
@@ -64624,6 +64668,16 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 			setReadme(null);
 			return;
 		}
+		const key = `${sourceRef.current}\u0000${selected.name}\u0000${presentedVersion(selected).version}\u0000${detailDoc.origin}`;
+		const cached = readmeCache.current.get(key);
+		if (cached !== void 0) {
+			setReadme({
+				doc: detailDoc,
+				variants: cached,
+				selected: null
+			});
+			return;
+		}
 		setReadme(null);
 		const abort = new AbortController();
 		const timer = window.setTimeout(() => abort.abort(), README_TIMEOUT_MS);
@@ -64635,11 +64689,14 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 		fetch(url, { signal: abort.signal }).then(async (response) => {
 			if (!response.ok) return;
 			const variants = readmeVariants(await response.json());
-			if (variants !== void 0 && !abort.signal.aborted) setReadme({
-				doc: detailDoc,
-				variants,
-				selected: null
-			});
+			if (variants !== void 0 && !abort.signal.aborted) {
+				rememberReadme(readmeCache.current, key, variants);
+				setReadme({
+					doc: detailDoc,
+					variants,
+					selected: null
+				});
+			}
 		}).catch(() => {});
 		return () => {
 			window.clearTimeout(timer);
