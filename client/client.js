@@ -63985,7 +63985,7 @@ var PlazaController = class {
 		this.fastestRegistry = null;
 		const indexes = await this.loadIndexes();
 		const listing = this.state.listing;
-		if (indexes !== null && listing !== null && indexes.some((index$2) => index$2.url === listing.url)) await this.load(listing.url, listing.query, Math.max(PAGE_SIZE, listing.value?.entries.length ?? PAGE_SIZE));
+		if (indexes !== null && listing !== null && indexes.some((index$2) => index$2.url === listing.url)) await this.load(listing.url, listing.query, Math.min(MAX_PAGE_SIZE, Math.max(PAGE_SIZE, listing.value?.entries.length ?? PAGE_SIZE)));
 	}
 	page(url, query, offset, limit, fetchedAt, refresh = false) {
 		return this.remote.pluginMarket.search(url, {
@@ -64489,6 +64489,9 @@ const Card = react.default.memo(function Card$1({ entry, onOpen, onInstall, onOp
 const README_TIMEOUT_MS = 12e3;
 const README_CACHE_LIMIT = 8;
 const RENDER_BATCH = 100;
+function restoredCount(count) {
+	return Math.min(RENDER_BATCH, Math.max(PAGE_SIZE, count));
+}
 function rememberReadme(cache, key, variants) {
 	cache.delete(key);
 	cache.set(key, variants);
@@ -64587,7 +64590,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 			setQuery(saved.query);
 			setDraft(saved.query.text);
 			restoringScroll.current = true;
-			controller.load(url, saved.query, saved.loadedCount);
+			controller.load(url, saved.query, restoredCount(saved.loadedCount));
 		});
 	}, [controller]);
 	(0, react.useEffect)(() => {
@@ -64609,7 +64612,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 			...preferencesRef.current,
 			selectedSource: nextUrl
 		});
-		controller.load(nextUrl, next.query, next.loadedCount);
+		controller.load(nextUrl, next.query, restoredCount(next.loadedCount));
 	}, [
 		state.indexesStatus,
 		state.indexes,
@@ -64622,7 +64625,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 			}),
 			ctx.remote.$on("plugin-manager/changed", () => {
 				const listing = controller.getSnapshot().listing;
-				if (listing) controller.load(listing.url, listing.query, Math.max(PAGE_SIZE, listing.value?.entries.length ?? PAGE_SIZE));
+				if (listing) controller.load(listing.url, listing.query, restoredCount(listing.value?.entries.length ?? PAGE_SIZE));
 			}),
 			ctx.on("connection/reset", () => {
 				readmeCache.current.clear();
@@ -64755,7 +64758,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 			...preferencesRef.current,
 			selectedSource: url
 		});
-		controller.load(url, saved.query, saved.loadedCount);
+		controller.load(url, saved.query, restoredCount(saved.loadedCount));
 	};
 	const setView = (next) => {
 		setViewState(next);
@@ -64836,7 +64839,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 			...preferencesRef.current,
 			selectedSource: url
 		});
-		controller.load(url, next.query, next.loadedCount);
+		controller.load(url, next.query, restoredCount(next.loadedCount));
 	};
 	const removeSource = async (url) => {
 		setSavingSource(true);

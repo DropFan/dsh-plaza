@@ -220,7 +220,7 @@ export class PlazaController {
     const indexes = await this.loadIndexes()
     const listing = this.state.listing
     if (indexes !== null && listing !== null && indexes.some(index => index.url === listing.url)) {
-      await this.load(listing.url, listing.query, Math.max(PAGE_SIZE, listing.value?.entries.length ?? PAGE_SIZE))
+      await this.load(listing.url, listing.query, Math.min(MAX_PAGE_SIZE, Math.max(PAGE_SIZE, listing.value?.entries.length ?? PAGE_SIZE)))
     }
   }
 

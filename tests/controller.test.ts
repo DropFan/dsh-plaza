@@ -299,6 +299,26 @@ describe('PlazaController', () => {
     vi.useRealTimers()
   })
 
+  it('caps a connection-reset reload at one page of results', async () => {
+    const { controller, listIndexes, search } = setup()
+    const url = 'https://example.test/index.json'
+    const names = Array.from({ length: 250 }, (_, index) => `plugin-${index}`)
+    listIndexes.mockResolvedValue({ ok: true, value: [{ url }] })
+    search.mockImplementation((_url: string, options: { offset: number; limit: number }) => {
+      const end = options.offset + options.limit
+      return Promise.resolve(ok(result(names.slice(options.offset, end), 1, end < names.length ? end : null)))
+    })
+    await controller.load(url, INITIAL_QUERY, 150)
+    expect(search).toHaveBeenCalledTimes(2)
+
+    search.mockClear()
+    await controller.connectionReset()
+
+    expect(search).toHaveBeenCalledTimes(1)
+    expect(search).toHaveBeenCalledWith(url, expect.objectContaining({ offset: 0, limit: 100 }))
+    expect(controller.getSnapshot().listing?.value?.entries).toHaveLength(100)
+  })
+
   it('does not publish a pending result after dispose', async () => {
     const { controller, listIndexes } = setup()
     const pending = deferred<RemoteResult<readonly []>>()

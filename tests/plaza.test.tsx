@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Plaza } from '../src/client/Plaza.js'
 import { PlazaController } from '../src/client/controller.js'
+import { INITIAL_QUERY } from '../src/client/query.js'
 
 function context(listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [] })) {
   const listeners = new Set<() => void>()
@@ -16,7 +17,7 @@ function context(listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [] }
         subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
         resolveText: (text: string | Record<string, string>) => typeof text === 'string' ? text : text[locale.active] ?? text.en ?? '',
       },
-      remote: { pluginMarket: { listIndexes, search, readEntryDetail }, $on: vi.fn(() => () => {}) },
+      remote: { pluginMarket: { listIndexes, search, readEntryDetail }, $on: vi.fn((_event: string, _listener: () => void) => () => {}) },
       on: vi.fn(() => () => {}),
     },
     listIndexes,
@@ -107,6 +108,61 @@ describe('Plaza lifecycle', () => {
     expect(screen.getAllByRole('article')).toHaveLength(250)
     expect(screen.queryByRole('button', { name: 'more' })).toBeNull()
     expect(ctx.remote.pluginMarket.search).toHaveBeenCalledTimes(1)
+  })
+
+  it('caps restored result pages to one render batch', async () => {
+    const url = 'https://example.test/index.json'
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => { storage.set(key, value) },
+    })
+    localStorage.setItem('dsh-plaza:preferences:v1', JSON.stringify({
+      view: 'grid', selectedSource: url,
+      sources: { [url]: { query: INITIAL_QUERY, loadedCount: 5000, scrollY: 0 } },
+    }))
+    const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url, title: 'Test' }] })
+    const { ctx } = context(listIndexes)
+    const base = marketResult()
+    const entries = Array.from({ length: 250 }, (_, index) => ({ ...base.entries[0], name: `plugin-${index}` }))
+    ctx.remote.pluginMarket.search.mockImplementation((_url: string, options: { offset: number; limit: number }) => {
+      const end = options.offset + options.limit
+      return Promise.resolve({ ok: true, value: { ...base, total: 250, nextOffset: end < 250 ? end : null, entries: entries.slice(options.offset, end) } })
+    })
+    const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(100))
+    expect(ctx.remote.pluginMarket.search).toHaveBeenCalledTimes(1)
+    expect(ctx.remote.pluginMarket.search).toHaveBeenCalledWith(url, expect.objectContaining({ offset: 0, limit: 100 }))
+  })
+
+  it('caps plugin-manager reloads at one render batch', async () => {
+    const url = 'https://example.test/index.json'
+    const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url, title: 'Test' }] })
+    const { ctx } = context(listIndexes)
+    const base = marketResult()
+    const entries = Array.from({ length: 250 }, (_, index) => ({ ...base.entries[0], name: `plugin-${index}` }))
+    ctx.remote.pluginMarket.search.mockImplementation((_url: string, options: { offset: number; limit: number }) => {
+      const end = options.offset + options.limit
+      return Promise.resolve({ ok: true, value: { ...base, total: 250, nextOffset: end < 250 ? end : null, entries: entries.slice(options.offset, end) } })
+    })
+    const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(50))
+    fireEvent.click(screen.getByRole('button', { name: 'more' }))
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(100))
+    fireEvent.click(screen.getByRole('button', { name: 'more' }))
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(150))
+    expect(ctx.remote.pluginMarket.search).toHaveBeenCalledTimes(3)
+
+    const listener = ctx.remote.$on.mock.calls.find(([event]) => event === 'plugin-manager/changed')?.[1]
+    expect(listener).toBeTypeOf('function')
+    await act(async () => { listener?.() })
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(100))
+    expect(ctx.remote.pluginMarket.search).toHaveBeenCalledTimes(4)
+    expect(ctx.remote.pluginMarket.search).toHaveBeenLastCalledWith(url, expect.objectContaining({ offset: 0, limit: 100 }))
   })
 
   it('survives React StrictMode effect replay and shows empty-source state', async () => {

@@ -135,6 +135,10 @@ const README_TIMEOUT_MS = 12_000
 const README_CACHE_LIMIT = 8
 const RENDER_BATCH = 100
 
+function restoredCount(count: number): number {
+  return Math.min(RENDER_BATCH, Math.max(PAGE_SIZE, count))
+}
+
 function rememberReadme(cache: Map<string, readonly ReadmeVariant[]>, key: string, variants: readonly ReadmeVariant[]): void {
   cache.delete(key)
   cache.set(key, variants)
@@ -221,7 +225,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
       if (url !== preferred) save({ ...preferencesRef.current, selectedSource: url })
       const saved = sourcePreference(preferencesRef.current, url)
       setSource(url); setQuery(saved.query); setDraft(saved.query.text); restoringScroll.current = true
-      void controller.load(url, saved.query, saved.loadedCount)
+      void controller.load(url, saved.query, restoredCount(saved.loadedCount))
     })
   }, [controller])
   useEffect(() => {
@@ -236,12 +240,12 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     const next = sourcePreference(preferencesRef.current, nextUrl)
     setQuery(next.query); setDraft(next.query.text); restoringScroll.current = true
     save({ ...preferencesRef.current, selectedSource: nextUrl })
-    void controller.load(nextUrl, next.query, next.loadedCount)
+    void controller.load(nextUrl, next.query, restoredCount(next.loadedCount))
   }, [state.indexesStatus, state.indexes, source])
   useEffect(() => {
     const disposers = [
       ctx.remote.$on('plugin-market/changed', () => { void controller.sourcesChanged() }),
-      ctx.remote.$on('plugin-manager/changed', () => { const listing = controller.getSnapshot().listing; if (listing) void controller.load(listing.url, listing.query, Math.max(PAGE_SIZE, listing.value?.entries.length ?? PAGE_SIZE)) }),
+      ctx.remote.$on('plugin-manager/changed', () => { const listing = controller.getSnapshot().listing; if (listing) void controller.load(listing.url, listing.query, restoredCount(listing.value?.entries.length ?? PAGE_SIZE)) }),
       ctx.on('connection/reset' as never, () => { readmeCache.current.clear(); setDetail(null); void controller.connectionReset().then(() => { const entry = selectedRef.current; if (entry !== null) void readDetail(entry) }) }),
     ]
     return () => { for (const dispose of disposers) dispose() }
@@ -324,7 +328,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     rememberScroll()
     const saved = sourcePreference(preferencesRef.current, url)
     setSource(url); setQuery(saved.query); setDraft(saved.query.text); restoringScroll.current = true
-    save({ ...preferencesRef.current, selectedSource: url }); void controller.load(url, saved.query, saved.loadedCount)
+    save({ ...preferencesRef.current, selectedSource: url }); void controller.load(url, saved.query, restoredCount(saved.loadedCount))
   }
   const setView = (next: ViewMode) => { setViewState(next); save({ ...preferencesRef.current, view: next }) }
   const installVersion = useCallback((entry: MarketEntry, version: MarketVersion) => {
@@ -367,7 +371,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     setSourceDraft(''); setEditingSources(false); setSource(url)
     const next = sourcePreference(preferencesRef.current, url)
     setQuery(next.query); setDraft(next.query.text); save({ ...preferencesRef.current, selectedSource: url })
-    void controller.load(url, next.query, next.loadedCount)
+    void controller.load(url, next.query, restoredCount(next.loadedCount))
   }
   const removeSource = async (url: string) => {
     setSavingSource(true); setSourceError(null)
