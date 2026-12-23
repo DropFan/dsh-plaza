@@ -55,6 +55,7 @@ export default defineConfig([
     format: 'cjs',
     platform: 'browser',
     dts: false,
+    minify: true,
     external: ['react', 'react/jsx-runtime', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives/client'],
     plugins: [browserVfile(), inlineCss()],
     copy: [{ from: 'node_modules/mermaid/dist/mermaid.min.js', to: 'client/mermaid.min.js' }],
