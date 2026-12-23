@@ -63186,6 +63186,20 @@ const MERMAID_SCRIPT_PATH = "api/plaza/mermaid.js";
 let mermaidPromise;
 let renderQueue = Promise.resolve();
 let renderSequence = 0;
+const MERMAID_CACHE_LIMIT = 24;
+const mermaidCache = /* @__PURE__ */ new Map();
+const mermaidRequests = /* @__PURE__ */ new Map();
+function mermaidKey(theme, code$3) {
+	return `${theme}\u0000${code$3}`;
+}
+function rememberMermaid(key, rendered) {
+	mermaidCache.delete(key);
+	mermaidCache.set(key, rendered);
+	for (const oldest of mermaidCache.keys()) {
+		if (mermaidCache.size <= MERMAID_CACHE_LIMIT) break;
+		mermaidCache.delete(oldest);
+	}
+}
 function mermaidGlobal() {
 	return globalThis.mermaid;
 }
@@ -63223,29 +63237,72 @@ function loadMermaid() {
 function prefersDarkTheme() {
 	return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
-function renderMermaid(api, code$3) {
+function renderMermaid(api, code$3, theme) {
 	const task = renderQueue.then(async () => {
 		api.initialize({
 			startOnLoad: false,
 			securityLevel: "strict",
 			suppressErrorRendering: true,
-			theme: prefersDarkTheme() ? "dark" : "default"
+			theme
 		});
 		return api.render(`plaza-mermaid-${++renderSequence}`, code$3);
 	});
 	renderQueue = task.then(() => void 0, () => void 0);
 	return task;
 }
+function cachedMermaid(api, code$3, theme) {
+	const key = mermaidKey(theme, code$3);
+	const cached = mermaidCache.get(key);
+	if (cached !== void 0) {
+		mermaidCache.delete(key);
+		mermaidCache.set(key, cached);
+		return Promise.resolve(cached);
+	}
+	const request = mermaidRequests.get(key);
+	if (request !== void 0) return request;
+	const pending = renderMermaid(api, code$3, theme).then((rendered) => {
+		rememberMermaid(key, rendered);
+		return rendered;
+	}).finally(() => {
+		mermaidRequests.delete(key);
+	});
+	mermaidRequests.set(key, pending);
+	return pending;
+}
 function MermaidBlock({ code: code$3, labels, codeLabels }) {
 	const container = (0, react.useRef)(null);
 	const bindFunctions = (0, react.useRef)(void 0);
+	const theme = prefersDarkTheme() ? "dark" : "default";
+	const [activated, setActivated] = (0, react.useState)(() => typeof IntersectionObserver === "undefined");
 	const [result, setResult] = (0, react.useState)({ status: "loading" });
 	(0, react.useEffect)(() => {
+		if (activated) return;
+		const node$1 = container.current;
+		if (node$1 === null) return;
+		const observer = new IntersectionObserver((entries$1) => {
+			if (!entries$1.some((entry) => entry.isIntersecting)) return;
+			observer.disconnect();
+			setActivated(true);
+		}, { rootMargin: "200px" });
+		observer.observe(node$1);
+		return () => observer.disconnect();
+	}, [activated]);
+	(0, react.useEffect)(() => {
+		if (!activated) return;
+		const cached = mermaidCache.get(mermaidKey(theme, code$3));
+		if (cached !== void 0) {
+			bindFunctions.current = cached.bindFunctions;
+			setResult({
+				status: "ready",
+				svg: cached.svg
+			});
+			return;
+		}
 		let active = true;
 		setResult({ status: "loading" });
 		(async () => {
 			try {
-				const rendered = await renderMermaid(await loadMermaid(), code$3);
+				const rendered = await cachedMermaid(await loadMermaid(), code$3, theme);
 				if (!active) return;
 				bindFunctions.current = rendered.bindFunctions;
 				setResult({
@@ -63259,7 +63316,11 @@ function MermaidBlock({ code: code$3, labels, codeLabels }) {
 		return () => {
 			active = false;
 		};
-	}, [code$3]);
+	}, [
+		activated,
+		code$3,
+		theme
+	]);
 	(0, react.useEffect)(() => {
 		if (result.status === "ready" && container.current !== null) bindFunctions.current?.(container.current);
 	}, [result]);
@@ -63275,6 +63336,7 @@ function MermaidBlock({ code: code$3, labels, codeLabels }) {
 		labels: codeLabels
 	});
 	if (result.status === "loading") return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		ref: container,
 		className: "plaza-mermaid-loading",
 		"aria-busy": "true",
 		children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: labels.loading }), fallback]

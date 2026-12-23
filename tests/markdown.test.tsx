@@ -1,7 +1,8 @@
 import React from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Markdown } from '../src/client/Markdown.js'
+import { clearMermaidCache } from '../src/client/MermaidBlock.js'
 
 function renderMarkdown(
   source: string,
@@ -15,6 +16,8 @@ describe('Markdown', () => {
   afterEach(() => {
     cleanup()
     delete (globalThis as typeof globalThis & { mermaid?: unknown }).mermaid
+    vi.unstubAllGlobals()
+    clearMermaidCache()
   })
 
   it('renders core Markdown structures', () => {
@@ -314,9 +317,49 @@ describe('Markdown', () => {
 
     cleanup()
     render.mockRejectedValueOnce(new Error('bad diagram'))
-    const failed = renderMarkdown('```mermaid\ngraph TD\nA-->B\n```')
+    const failed = renderMarkdown('```mermaid\ngraph TD\nC-->D\n```')
     await waitFor(() => expect(failed.container.querySelector('.plaza-mermaid-error')).not.toBeNull())
     expect(screen.getByRole('alert')).toHaveTextContent('Could not render the Mermaid diagram')
     expect(failed.container.querySelector('.md-code-block code')).toHaveTextContent('graph TD')
+  })
+
+  it('defers Mermaid rendering until the diagram nears the viewport', async () => {
+    const callbacks: IntersectionObserverCallback[] = []
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: IntersectionObserverCallback) { callbacks.push(callback) }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    })
+    const initialize = vi.fn()
+    const render = vi.fn(async () => ({ svg: '<svg data-diagram="lazy"><text>lazy</text></svg>' }))
+    Object.assign(globalThis, { mermaid: { initialize, render } })
+    const { container } = renderMarkdown('```mermaid\ngraph LR\nLAZY-->VIEW\n```')
+    await act(async () => {})
+    expect(render).not.toHaveBeenCalled()
+    expect(container.querySelector('.plaza-mermaid-loading')).not.toBeNull()
+
+    await act(async () => {
+      callbacks[0]?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
+    })
+    await waitFor(() => expect(container.querySelector('.plaza-mermaid svg')).not.toBeNull())
+    expect(render).toHaveBeenCalledTimes(1)
+  })
+
+  it('coalesces concurrent Mermaid renders and reuses the cached SVG', async () => {
+    const initialize = vi.fn()
+    const render = vi.fn(async () => ({ svg: '<svg data-diagram="cached"><text>cached</text></svg>' }))
+    Object.assign(globalThis, { mermaid: { initialize, render } })
+    const source = '```mermaid\ngraph TD\nCACHED-->ONCE\n```'
+    const first = renderMarkdown(source)
+    const second = renderMarkdown(source)
+    await waitFor(() => expect(first.container.querySelector('.plaza-mermaid svg')).not.toBeNull())
+    await waitFor(() => expect(second.container.querySelector('.plaza-mermaid svg')).not.toBeNull())
+    expect(render).toHaveBeenCalledTimes(1)
+
+    cleanup()
+    const third = renderMarkdown(source)
+    await waitFor(() => expect(third.container.querySelector('.plaza-mermaid svg')).not.toBeNull())
+    expect(render).toHaveBeenCalledTimes(1)
   })
 })
