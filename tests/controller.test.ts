@@ -159,6 +159,57 @@ describe('PlazaController', () => {
     expect(controller.getSnapshot().listing?.value?.nextOffset).toBeNull()
   })
 
+  it('publishes local-filter pages while scanning the rest of the index', async () => {
+    const { controller, search } = setup()
+    const second = deferred<RemoteResult<MarketSearchResult>>()
+    search
+      .mockResolvedValueOnce(ok(result(['first-page'], 10, 1)))
+      .mockReturnValueOnce(second.promise)
+
+    const loading = controller.load('https://example.test/index.json', { ...INITIAL_QUERY, installation: 'installed' })
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(controller.getSnapshot().listing).toMatchObject({ status: 'loading', query: expect.objectContaining({ installation: 'installed' }) })
+    expect(controller.getSnapshot().listing?.value?.entries.map(entry => entry.name)).toEqual(['first-page'])
+    expect(controller.getSnapshot().listing?.answeredQuery).toBeNull()
+
+    second.resolve(ok(result(['second-page'], 10, null)))
+    await loading
+    expect(controller.getSnapshot().listing?.status).toBe('ready')
+    expect(controller.getSnapshot().listing?.value?.entries.map(entry => entry.name)).toEqual(['first-page', 'second-page'])
+  })
+
+  it('reuses a fully scanned listing when only local filters change', async () => {
+    const { controller, search } = setup()
+    search
+      .mockResolvedValueOnce(ok(result(['first-page'], 10, 1)))
+      .mockResolvedValueOnce(ok(result(['second-page'], 10, null)))
+    const installed: PlazaQuery = { ...INITIAL_QUERY, installation: 'installed' }
+    await controller.load('https://example.test/index.json', installed)
+    search.mockClear()
+
+    const compatible: PlazaQuery = { ...installed, compatibility: 'compatible' }
+    expect(controller.refilter(compatible)).toBe(true)
+
+    expect(search).not.toHaveBeenCalled()
+    expect(controller.getSnapshot().listing).toMatchObject({ query: compatible, answeredQuery: compatible, status: 'ready' })
+    expect(controller.getSnapshot().listing?.value?.entries.map(entry => entry.name)).toEqual(['first-page', 'second-page'])
+  })
+
+  it('does not reuse a partial listing or a different server query', async () => {
+    const { controller, search } = setup()
+    search.mockResolvedValueOnce(ok(result(['first'], 10, 1)))
+    await controller.load('https://example.test/index.json', INITIAL_QUERY, 1)
+    expect(controller.refilter({ ...INITIAL_QUERY, installation: 'installed' })).toBe(false)
+
+    search
+      .mockResolvedValueOnce(ok(result(['first'], 10, 1)))
+      .mockResolvedValueOnce(ok(result(['second'], 10, null)))
+    const installed: PlazaQuery = { ...INITIAL_QUERY, installation: 'installed' }
+    await controller.load('https://example.test/index.json', installed)
+    expect(controller.refilter({ ...installed, text: 'other' })).toBe(false)
+  })
+
   it('reloads from the first page instead of merging when more sees a replaced document', async () => {
     const { controller, search } = setup()
     const stalePage = Array.from({ length: PAGE_SIZE }, (_, index) => `stale-${index}`)

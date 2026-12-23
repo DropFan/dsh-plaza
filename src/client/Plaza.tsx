@@ -295,7 +295,8 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     remember({ scrollY: scrollPosition.current, loadedCount: count })
   }, [controller, remember])
   const applyQuery = useCallback((next: PlazaQuery) => {
-    setQuery(next); setDraft(next.text); remember({ query: next, loadedCount: PAGE_SIZE, scrollY: 0 }); void controller.load(sourceRef.current, next)
+    setQuery(next); setDraft(next.text); remember({ query: next, loadedCount: PAGE_SIZE, scrollY: 0 })
+    if (!controller.refilter(next)) void controller.load(sourceRef.current, next)
   }, [controller, remember])
   const chooseSource = (url: string) => {
     rememberScroll()
@@ -361,6 +362,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
   const chips = filterChips(query)
   const visibleEntries = useMemo(() => result === null ? [] : filterEntries(result.entries, query), [result, query])
   const usesLocalFilters = query.compatibility !== 'all' || query.installation !== 'all'
+  const scanningResults = usesLocalFilters && state.listing?.status === 'loading' && result?.nextOffset != null
   const currentIndex = state.indexes.find(index => index.url === source)
 
   const selectedVersion = selected === null ? undefined : presentedVersion(selected)
@@ -446,7 +448,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     </div>
     {labels.length > 0 && <fieldset className={`plaza-labels${filtersOpen ? ' plaza-labels-open' : ''}`}><legend>{t('labels')}</legend>{labels.map(([id, item]) => <label key={id}><input type="checkbox" checked={query.labels.includes(id)} onChange={() => applyQuery({ ...query, labels: toggleLabel(query.labels, id) })} />{resolve(ctx, item.title, id)}</label>)}</fieldset>}
     {activeFilterCount(query) > 0 && <div className="plaza-chips">{query.text && <button aria-label={t('removeFilter', { name: query.text })} onClick={() => applyQuery(withText(query, ''))}>“{query.text}” ×</button>}{chips.map(chip => <button key={`${chip.kind}:${chip.id}`} aria-label={t('removeFilter', { name: chip.id })} onClick={() => applyQuery(removeFilterChip(query, chip))}>{chip.id} ×</button>)}{query.compatibility !== 'all' && <button onClick={() => applyQuery({ ...query, compatibility: 'all' })}>{compatibilityFilterText(query.compatibility, t)} ×</button>}{query.installation !== 'all' && <button onClick={() => applyQuery({ ...query, installation: 'all' })}>{installationFilterText(query.installation, t)} ×</button>}<button onClick={() => applyQuery(INITIAL_QUERY)}>{t('clear')}</button></div>}
-    <div className="plaza-result-meta" aria-live="polite">{result && (usesLocalFilters ? t('filteredResults', { visible: visibleEntries.length, total: result.total }) : t('results', { count: result.total }))}{result && <span>{t('indexFetchedAt', { date: formatDateTime(result.fetchedAt, language) })}</span>}</div>
+    <div className="plaza-result-meta" aria-live="polite">{result && (scanningResults ? t('scanningResults', { visible: visibleEntries.length, total: result.total }) : usesLocalFilters ? t('filteredResults', { visible: visibleEntries.length, total: result.total }) : t('results', { count: result.total }))}{result && <span>{t('indexFetchedAt', { date: formatDateTime(result.fetchedAt, language) })}</span>}</div>
     {status === 'error' ? <div className="plaza-state">{t('error')}<button onClick={() => void controller.load(source, query, Math.max(PAGE_SIZE, result?.entries.length ?? PAGE_SIZE))}>{t('retry')}</button></div> : status === 'loading' && !result ? <div className="plaza-state">{t('loading')}</div> : status === 'empty' || visibleEntries.length === 0 ? <div className="plaza-state">{t('empty')}{activeFilterCount(query) > 0 && <button type="button" onClick={() => applyQuery(INITIAL_QUERY)}>{t('clear')}</button>}</div> : <div className={view === 'grid' ? 'plaza-grid' : 'plaza-list'}>{visibleEntries.map(entry => <Card key={entry.name} entry={entry} onOpen={openDetail} onInstall={installVersion} onOpenInstalled={openInstalled} ctx={ctx} t={t} language={language} labels={metadata?.labels ?? EMPTY_LABELS} category={entry.metadata.category ? metadata?.categories[entry.metadata.category]?.title : undefined} />)}</div>}
     {result?.nextOffset != null && <button className="plaza-more" type="button" disabled={status === 'more'} onClick={() => void showMore()}>{status === 'more' ? t('loading') : t('more')}</button>}
   </div></section>

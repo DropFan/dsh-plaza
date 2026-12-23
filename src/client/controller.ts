@@ -10,6 +10,17 @@ function hasLocalFilters(query: PlazaQuery): boolean {
   return query.compatibility !== 'all' || query.installation !== 'all'
 }
 
+function sameServerQuery(left: PlazaQuery, right: PlazaQuery): boolean {
+  if (left.text !== right.text || left.category !== right.category) return false
+  if (left.labels.length !== right.labels.length || left.labels.some(label => !right.labels.includes(label))) return false
+  if (left.sort.kind !== right.sort.kind) return false
+  if (left.sort.kind === 'key') {
+    return right.sort.kind === 'key' && left.sort.id === right.sort.id && left.sort.direction === right.sort.direction
+  }
+  return left.sort.kind === 'published'
+    ? right.sort.kind === 'published' && left.sort.direction === right.sort.direction : true
+}
+
 export interface ListingState {
   readonly url: string
   readonly query: PlazaQuery
@@ -96,17 +107,20 @@ export class PlazaController {
     this.patch({ listing: { url, query, status: 'loading', value: kept, answeredQuery } })
     let value: MarketSearchResult | null = null
     let restarted = false
-    while (value === null || (value.nextOffset !== null && (hasLocalFilters(query) || value.entries.length < count))) {
+    const local = hasLocalFilters(query)
+    while (value === null || (value.nextOffset !== null && (local || value.entries.length < count))) {
       const offset = value?.entries.length ?? 0
-      const remaining = hasLocalFilters(query) ? MAX_PAGE_SIZE : count - offset
+      const remaining = local ? MAX_PAGE_SIZE : count - offset
       const answer = await this.page(url, query, offset, Math.min(MAX_PAGE_SIZE, remaining), value?.fetchedAt, refresh && value === null && !restarted)
       if (!this.current(read, this.listingRead)) return
       if (!answer.ok) { this.patch({ listing: { url, query, status: 'error', value: kept, answeredQuery } }); return }
       if (value === null || answer.value.fetchedAt === value.fetchedAt) {
         value = value === null ? answer.value : { ...answer.value, entries: [...value.entries, ...answer.value.entries] }
+        if (local) this.patch({ listing: { url, query, status: 'loading', value, answeredQuery: null } })
       } else if (!restarted) {
         restarted = true
         value = null
+        if (local) this.patch({ listing: { url, query, status: 'loading', value: null, answeredQuery: null } })
       } else {
         this.patch({ listing: { url, query, status: 'error', value: kept, answeredQuery } })
         return
@@ -129,6 +143,15 @@ export class PlazaController {
       return
     }
     this.patch({ listing: { url, query, status: 'ready', value: { ...answer.value, entries: [...value.entries, ...answer.value.entries] }, answeredQuery: query } })
+  }
+
+  refilter(query: PlazaQuery): boolean {
+    const listing = this.state.listing
+    if (listing === null || listing.value === null || listing.value.nextOffset !== null || listing.answeredQuery === null
+      || !sameServerQuery(listing.answeredQuery, query)) return false
+    this.listingRead++
+    this.patch({ listing: { url: listing.url, query, status: 'ready', value: listing.value, answeredQuery: query } })
+    return true
   }
 
   async readDetail(url: string, name: string, version: string, language: string): Promise<DetailState | null> {

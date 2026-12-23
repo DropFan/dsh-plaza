@@ -63733,6 +63733,13 @@ const MAX_PAGE_SIZE = 100;
 function hasLocalFilters(query) {
 	return query.compatibility !== "all" || query.installation !== "all";
 }
+function sameServerQuery(left, right) {
+	if (left.text !== right.text || left.category !== right.category) return false;
+	if (left.labels.length !== right.labels.length || left.labels.some((label) => !right.labels.includes(label))) return false;
+	if (left.sort.kind !== right.sort.kind) return false;
+	if (left.sort.kind === "key") return right.sort.kind === "key" && left.sort.id === right.sort.id && left.sort.direction === right.sort.direction;
+	return left.sort.kind === "published" ? right.sort.kind === "published" && left.sort.direction === right.sort.direction : true;
+}
 const DETAIL_TIMEOUT_MS = 7e4;
 const INITIAL = {
 	indexes: [],
@@ -63806,9 +63813,10 @@ var PlazaController = class {
 		} });
 		let value = null;
 		let restarted = false;
-		while (value === null || value.nextOffset !== null && (hasLocalFilters(query) || value.entries.length < count)) {
+		const local = hasLocalFilters(query);
+		while (value === null || value.nextOffset !== null && (local || value.entries.length < count)) {
 			const offset = value?.entries.length ?? 0;
-			const remaining = hasLocalFilters(query) ? MAX_PAGE_SIZE : count - offset;
+			const remaining = local ? MAX_PAGE_SIZE : count - offset;
 			const answer = await this.page(url, query, offset, Math.min(MAX_PAGE_SIZE, remaining), value?.fetchedAt, refresh && value === null && !restarted);
 			if (!this.current(read, this.listingRead)) return;
 			if (!answer.ok) {
@@ -63821,13 +63829,28 @@ var PlazaController = class {
 				} });
 				return;
 			}
-			if (value === null || answer.value.fetchedAt === value.fetchedAt) value = value === null ? answer.value : {
-				...answer.value,
-				entries: [...value.entries, ...answer.value.entries]
-			};
-			else if (!restarted) {
+			if (value === null || answer.value.fetchedAt === value.fetchedAt) {
+				value = value === null ? answer.value : {
+					...answer.value,
+					entries: [...value.entries, ...answer.value.entries]
+				};
+				if (local) this.patch({ listing: {
+					url,
+					query,
+					status: "loading",
+					value,
+					answeredQuery: null
+				} });
+			} else if (!restarted) {
 				restarted = true;
 				value = null;
+				if (local) this.patch({ listing: {
+					url,
+					query,
+					status: "loading",
+					value: null,
+					answeredQuery: null
+				} });
 			} else {
 				this.patch({ listing: {
 					url,
@@ -63879,6 +63902,19 @@ var PlazaController = class {
 			},
 			answeredQuery: query
 		} });
+	}
+	refilter(query) {
+		const listing = this.state.listing;
+		if (listing === null || listing.value === null || listing.value.nextOffset !== null || listing.answeredQuery === null || !sameServerQuery(listing.answeredQuery, query)) return false;
+		this.listingRead++;
+		this.patch({ listing: {
+			url: listing.url,
+			query,
+			status: "ready",
+			value: listing.value,
+			answeredQuery: query
+		} });
+		return true;
 	}
 	async readDetail(url, name$1, version$2, language) {
 		const read = ++this.detailRead;
@@ -64647,7 +64683,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 			loadedCount: PAGE_SIZE,
 			scrollY: 0
 		});
-		controller.load(sourceRef.current, next);
+		if (!controller.refilter(next)) controller.load(sourceRef.current, next);
 	}, [controller, remember]);
 	const chooseSource = (url) => {
 		rememberScroll();
@@ -64759,6 +64795,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 	const chips = filterChips(query);
 	const visibleEntries = (0, react.useMemo)(() => result === null ? [] : filterEntries(result.entries, query), [result, query]);
 	const usesLocalFilters = query.compatibility !== "all" || query.installation !== "all";
+	const scanningResults = usesLocalFilters && state.listing?.status === "loading" && result?.nextOffset != null;
 	const currentIndex = state.indexes.find((index$2) => index$2.url === source);
 	const selectedVersion = selected === null ? void 0 : presentedVersion(selected);
 	const activeReadme = detailDoc !== void 0 && readme?.doc === detailDoc ? readme : null;
@@ -65260,7 +65297,10 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 					className: "plaza-result-meta",
 					"aria-live": "polite",
-					children: [result && (usesLocalFilters ? t("filteredResults", {
+					children: [result && (scanningResults ? t("scanningResults", {
+						visible: visibleEntries.length,
+						total: result.total
+					}) : usesLocalFilters ? t("filteredResults", {
 						visible: visibleEntries.length,
 						total: result.total
 					}) : t("results", { count: result.total })), result && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("indexFetchedAt", { date: formatDateTime(result.fetchedAt, language) }) })]
@@ -65327,6 +65367,7 @@ const zh = {
 	clear: "清除全部",
 	results: "{count} 个结果",
 	filteredResults: "已扫描全部 {total} 个结果，筛选后显示 {visible} 个",
+	scanningResults: "正在扫描 {total} 个结果，已找到 {visible} 个…",
 	indexFetchedAt: "索引读取于 {date}",
 	loading: "正在加载…",
 	empty: "没有符合当前条件的插件",
@@ -65422,6 +65463,7 @@ const en = {
 	clear: "Clear all",
 	results: "{count} results",
 	filteredResults: "Showing {visible} after scanning all {total} results",
+	scanningResults: "Scanning {total} results, {visible} found so far…",
 	indexFetchedAt: "Index read at {date}",
 	loading: "Loading…",
 	empty: "No plugins match the current filters",
