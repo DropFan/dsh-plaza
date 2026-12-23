@@ -197,6 +197,7 @@ export function Plaza({ ctx, controller, taskCenter, t, install, update, openPac
   const [renderLimit, setRenderLimit] = useState(RENDER_BATCH)
   const [view, setViewState] = useState<ViewMode>(initialPreferences.view)
   const [selected, setSelected] = useState<MarketEntry | null>(null)
+  const [versionsOpen, setVersionsOpen] = useState(false)
   const [editingSources, setEditingSources] = useState(false)
   const [sourceDraft, setSourceDraft] = useState('')
   const [sourceError, setSourceError] = useState<'duplicate' | 'invalid' | 'unavailable' | 'error' | null>(null)
@@ -352,7 +353,7 @@ export function Plaza({ ctx, controller, taskCenter, t, install, update, openPac
     if (answer !== null) setDetail(answer)
   }, [controller, language])
   const openDetail = useCallback(async (entry: MarketEntry, target: HTMLElement) => {
-    returnFocus.current = target; rememberScroll(); selectedRef.current = entry; setSelected(entry)
+    returnFocus.current = target; rememberScroll(); selectedRef.current = entry; setSelected(entry); setVersionsOpen(false)
     await readDetail(entry)
   }, [rememberScroll, readDetail])
   const openInstalled = useCallback((entry: MarketEntry) => { openPackage(entry.name) }, [openPackage])
@@ -435,6 +436,12 @@ export function Plaza({ ctx, controller, taskCenter, t, install, update, openPac
 
   if (selected !== null) {
     const version = presentedVersion(selected)
+    const primaryUpdate = selected.installation.status !== 'not-installed'
+      && selected.installation.status !== 'provided'
+      && selected.installation.installedVersion !== version.version
+      && version.update === true
+      && version.source.type === 'git'
+      && versionInstallable(version)
     const doc = detailDoc
     const matchedLanguage = doc === undefined ? undefined : activeReadme?.variants.find(variant => variant.markdown === doc.markdown)?.language
     const readmeLanguage = activeReadme?.selected ?? matchedLanguage
@@ -446,9 +453,11 @@ export function Plaza({ ctx, controller, taskCenter, t, install, update, openPac
     return <section className="plaza-detail" aria-labelledby="plaza-detail-title">
       <button type="button" className="plaza-back" autoFocus onClick={closeDetail}>← {t('back')}</button>
       <TaskPanel center={taskCenter} t={t} onOpen={openPackage} />
-      <header><PluginIcon entry={selected} /><div className="plaza-detail-heading"><h2 id="plaza-detail-title">{resolve(ctx, selected.title, selected.name)}</h2><p>{selected.name} · {version.version}</p></div>{selected.installation.status === 'not-installed'
-        ? <button type="button" className="plaza-action" disabled={!versionInstallable(version)} onClick={() => installVersion(selected, version)}>{t('install')}</button>
-        : <button type="button" className="plaza-action" onClick={() => openPackage(selected.name)}>{t('openInstalled')}</button>}</header>
+      <header><PluginIcon entry={selected} /><div className="plaza-detail-heading"><h2 id="plaza-detail-title">{resolve(ctx, selected.title, selected.name)}</h2><p>{selected.name} · {version.version}</p></div><div className="plaza-detail-actions">{selected.installation.status === 'not-installed'
+        ? <button type="button" className="plaza-action plaza-detail-primary" disabled={!versionInstallable(version)} onClick={() => installVersion(selected, version)}>{t('installVersion', { version: version.version })}</button>
+        : primaryUpdate
+          ? <><button type="button" className="plaza-action plaza-detail-primary" onClick={() => updateVersion(selected, version)}>{t('updateVersion', { version: version.version })}</button><button type="button" className="plaza-detail-secondary" onClick={() => openPackage(selected.name)}>{t('openInstalled')}</button></>
+          : <button type="button" className="plaza-action plaza-detail-primary" onClick={() => openPackage(selected.name)}>{t('openInstalled')}</button>}</div></header>
       <p>{resolve(ctx, selected.description, '')}</p>
       <p className="plaza-trust" role="note">{t('installTrust', { source: resolve(ctx, currentIndex?.title, currentIndex?.url ?? source) })}</p>
       {!version.compatibility.compatible && <div className="plaza-notice" role="note"><strong>{compatibilityText(version, t)}</strong><span>{t('runtimeVersion', { version: version.compatibility.runtimeVersion })}</span>{Object.entries(version.compatibility.requirements).map(([engine, requirement]) => <span key={engine}>{t('engineRequirement', { engine, requirement })}</span>)}</div>}
@@ -456,17 +465,26 @@ export function Plaza({ ctx, controller, taskCenter, t, install, update, openPac
         <div><dt>{t('installationStatus')}</dt><dd>{installationText(selected, t)}</dd></div>
         <div><dt>{t('recommendedVersion')}</dt><dd>{version.version}</dd></div>
         <div><dt>{t('compatibility')}</dt><dd>{compatibilityText(version, t)}</dd></div>
-        <div><dt>{t('publishDate')}</dt><dd>{formatDate(version.publishTimestamp, language)}</dd></div>
+        <div><dt>{t('packageSourceTitle')}</dt><dd>{sourceLabel(selected.name, version)}</dd></div>
+        <div><dt>{t('installTargetTitle')}</dt><dd>{installTargetLabel(version)}</dd></div>
       </dl>
+      {selected.installation.status === 'not-installed'
+        ? <p className="plaza-decision-note">{t('decisionInstall', { version: version.version })}</p>
+        : primaryUpdate
+          ? <p className="plaza-decision-note">{t('decisionUpdate', { version: version.version })}</p>
+          : selected.installation.status === 'update-available'
+            ? <p className="plaza-decision-note">{t('decisionOfficialUpdate')}</p>
+            : null}
       <div className="plaza-detail-body">{detail?.status === 'loading' || detail === null ? t('detailLoading') : detail.status === 'error' ? <><p>{t(detail.failure === 'timeout' ? 'detailTimeout' : 'detailError')}</p><button onClick={() => void readDetail(selected)}>{t('retry')}</button></> : shown === undefined ? t('noDetail') : <><div className="plaza-detail-origin-row"><p className="plaza-detail-origin">{t('detailOrigin', { origin: detailOriginText(shown.origin, t) })}</p>{activeReadme !== null && <div className="plaza-readme-switch" role="group" aria-label={t('readmeLanguage')}>{activeReadme.variants.map(item => <button key={item.language} type="button" aria-pressed={readmeLanguage === item.language} title={item.language} onClick={() => chooseReadme(item.language)}>{readmeLanguageLabel(item.language)}</button>)}</div>}</div><Markdown source={shown.markdown} resolveLink={resolveLink} resolveImage={resolveImage} codeLabels={codeLabels} mermaidLabels={mermaidLabels} /></>}</div>
       <section className="plaza-versions" aria-labelledby="plaza-versions-title">
-        <h3 id="plaza-versions-title">{t('versions')}</h3>
-        <ul>{selected.versions.map(item => {
+        <div className="plaza-versions-heading"><h3 id="plaza-versions-title">{t('versions')}</h3><button type="button" className="plaza-versions-toggle" aria-expanded={versionsOpen} aria-controls="plaza-versions-list" onClick={() => setVersionsOpen(open => !open)}>{t(versionsOpen ? 'hideVersions' : 'allVersions', { count: selected.versions.length })}</button></div>
+        {versionsOpen && <ul id="plaza-versions-list">{selected.versions.map(item => {
           const current = selected.installation.installedVersion === item.version
           const offered = selected.installation.status !== 'provided' && !current && versionInstallable(item)
+            && !(item.version === version.version && (selected.installation.status === 'not-installed' || primaryUpdate))
           const gitUpdate = offered && item.update && item.source.type === 'git' && selected.installation.status !== 'not-installed'
-          return <li key={item.version}><div><strong>{item.version}</strong>{item.version === selected.defaultVersion && <span className="plaza-badge">{t('recommended')}</span>}{current && <span className="plaza-badge">{t('current')}</span>}{item.update && <span className="plaza-badge">{t('gitUpdate')}</span>}{!item.compatibility.compatible && item.compatibility.exempted && <span className="plaza-badge">{t('compatibilityExempted')}</span>}<span>{formatDate(item.publishTimestamp, language)} · {compatibilityText(item, t)}</span>{item.engines.dsh && <small>{t('requiresDsh', { requirement: item.engines.dsh })}</small>}{!item.compatibility.compatible && <small>{t('runtimeVersion', { version: item.compatibility.runtimeVersion })}</small>}<small>{t('packageSource', { source: sourceLabel(selected.name, item) })}</small><small>{t('installTarget', { target: installTargetLabel(item) })}</small></div>{offered && <button type="button" className="plaza-action" onClick={() => gitUpdate ? updateVersion(selected, item) : installVersion(selected, item)}>{t(gitUpdate ? 'updateVersion' : 'installVersion', { version: item.version })}</button>}{!versionInstallable(item) && <span className="plaza-version-status">{t('incompatible')}</span>}</li>
-        })}</ul>
+          return <li key={item.version}><div><strong>{item.version}</strong>{item.version === selected.defaultVersion && <span className="plaza-badge">{t('recommended')}</span>}{current && <span className="plaza-badge">{t('current')}</span>}{item.update && <span className="plaza-badge">{t('gitUpdate')}</span>}{!item.compatibility.compatible && item.compatibility.exempted && <span className="plaza-badge">{t('compatibilityExempted')}</span>}<span>{formatDate(item.publishTimestamp, language)} · {compatibilityText(item, t)}</span>{item.engines.dsh && <small>{t('requiresDsh', { requirement: item.engines.dsh })}</small>}{!item.compatibility.compatible && <small>{t('runtimeVersion', { version: item.compatibility.runtimeVersion })}</small>}<small>{t('packageSource', { source: sourceLabel(selected.name, item) })}</small><small>{t('installTarget', { target: installTargetLabel(item) })}</small></div>{offered && <button type="button" className="plaza-version-action" onClick={() => gitUpdate ? updateVersion(selected, item) : installVersion(selected, item)}>{t(gitUpdate ? 'updateVersion' : 'installVersion', { version: item.version })}</button>}{!versionInstallable(item) && <span className="plaza-version-status">{t('incompatible')}</span>}</li>
+        })}</ul>}
       </section>
       <dl className="plaza-facts">
         {selected.author && <div><dt>{t('author')}</dt><dd>{selected.author}</dd></div>}

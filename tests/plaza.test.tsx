@@ -1,5 +1,5 @@
 import React, { StrictMode } from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Plaza } from '../src/client/Plaza.js'
 import { PlazaController } from '../src/client/controller.js'
@@ -70,7 +70,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function marketResult() {
+function marketResult(
+  installation: { status: string; installedVersion?: string } = { status: 'update-available', installedVersion: '1.0.0' },
+  canUpdate = true,
+) {
   const version = (value: string, update = false) => ({
     version: value, publishTimestamp: 1, source: { type: 'git', url: 'https://example.test/plugin.git', commit: '1234567890abcdef1234567890abcdef12345678' },
     engines: {}, install: { spec: `git+https://example.test/plugin.git#${value}` }, compatibility: { compatible: true }, ...(update ? { update: true } : {}),
@@ -79,24 +82,27 @@ function marketResult() {
     url: 'https://example.test/index.json', title: 'Test', fetchedAt: 1, total: 1, nextOffset: null,
     metadata: { categories: {}, labels: {}, sortKeys: {} },
     entries: [{
-      name: 'plugin', defaultVersion: '2.0.0', versions: [version('2.0.0', true), version('1.0.0')],
-      metadata: { keywords: [], labels: [], sortKeys: {} }, installation: { status: 'update-available', installedVersion: '1.0.0' },
+      name: 'plugin', defaultVersion: '2.0.0', versions: [version('2.0.0', canUpdate), version('1.0.0')],
+      metadata: { keywords: [], labels: [], sortKeys: {} }, installation,
     }],
   }
 }
 
-async function openDetail(detail: unknown, readme: unknown = { variants: [] }) {
+async function openDetail(detail: unknown, readme: unknown = { variants: [] }, listing = marketResult()) {
   const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url: 'https://example.test/index.json', title: 'Test' }] })
   const { ctx, taskCenter } = context(listIndexes)
-  ctx.remote.pluginMarket.search.mockResolvedValue({ ok: true, value: marketResult() })
+  ctx.remote.pluginMarket.search.mockResolvedValue({ ok: true, value: listing })
   ctx.remote.pluginMarket.readEntryDetail.mockResolvedValue({ ok: true, value: detail })
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => readme })
   vi.stubGlobal('fetch', fetchMock)
   const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
-  render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+  const install = vi.fn()
+  const update = vi.fn()
+  const openPackage = vi.fn()
+  render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={install} update={update} openPackage={openPackage} />)
   await screen.findByLabelText('details: plugin')
   fireEvent.click(screen.getByLabelText('details: plugin'))
-  return { ctx, fetchMock, controller }
+  return { ctx, fetchMock, controller, install, update, openPackage }
 }
 
 describe('Plaza lifecycle', () => {
@@ -120,6 +126,84 @@ describe('Plaza lifecycle', () => {
 
     expect(update).toHaveBeenCalledWith({ packageName: 'plugin', version: '2.0.0', spec: 'git+https://example.test/plugin.git#2.0.0' })
     expect(install).not.toHaveBeenCalled()
+  })
+
+  it('leads with the recommended install decision and collapses alternate versions', async () => {
+    const { install, update } = await openDetail({ status: 'none' }, { variants: [] }, marketResult({ status: 'not-installed' }))
+
+    expect(screen.getByText('decisionInstall')).toBeInTheDocument()
+    expect(screen.getByText('installationStatus').parentElement).toHaveTextContent('notInstalled')
+    expect(screen.getByText('recommendedVersion').parentElement).toHaveTextContent('2.0.0')
+    expect(screen.getByText('packageSourceTitle').parentElement).toHaveTextContent('git · https://example.test/plugin.git#1234567890abcdef1234567890abcdef12345678')
+    expect(screen.getByText('installTargetTitle').parentElement).toHaveTextContent('git+https://example.test/plugin.git#2.0.0')
+
+    const primary = screen.getByRole('button', { name: 'installVersion' })
+    expect(primary).toHaveClass('plaza-detail-primary')
+    expect(document.getElementById('plaza-versions-list')).toBeNull()
+    const toggle = screen.getByRole('button', { name: 'allVersions:2' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+    fireEvent.click(primary)
+    expect(install).toHaveBeenCalledWith({ spec: 'git+https://example.test/plugin.git#2.0.0', title: 'plugin', version: '2.0.0' })
+    expect(update).not.toHaveBeenCalled()
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle).toHaveTextContent('hideVersions')
+    const list = document.getElementById('plaza-versions-list')
+    expect(list).not.toBeNull()
+    expect(within(list!).getByText('1.0.0')).toBeInTheDocument()
+    expect(within(list!).getByRole('button', { name: 'installVersion' })).toHaveClass('plaza-version-action')
+  })
+
+  it('keeps one primary update action and moves alternate versions behind the disclosure', async () => {
+    const listing = marketResult()
+    const entry = listing.entries[0]!
+    const older = entry.versions[1]!
+    entry.versions.push({
+      ...older,
+      version: '1.5.0',
+      install: { spec: 'git+https://example.test/plugin.git#1.5.0' },
+      update: true,
+    })
+    const { update, openPackage } = await openDetail({ status: 'none' }, { variants: [] }, listing)
+
+    expect(screen.getByText('decisionUpdate')).toBeInTheDocument()
+    expect(screen.queryByText('publishDate')).toBeNull()
+    expect(document.getElementById('plaza-versions-list')).toBeNull()
+    const primary = screen.getByRole('button', { name: 'updateVersion' })
+    expect(primary).toHaveClass('plaza-detail-primary')
+    expect(screen.getByRole('button', { name: 'openInstalled' })).toHaveClass('plaza-detail-secondary')
+
+    fireEvent.click(primary)
+    expect(update).toHaveBeenCalledWith({ packageName: 'plugin', version: '2.0.0', spec: 'git+https://example.test/plugin.git#2.0.0' })
+    fireEvent.click(screen.getByRole('button', { name: 'openInstalled' }))
+    expect(openPackage).toHaveBeenCalledWith('plugin')
+
+    fireEvent.click(screen.getByRole('button', { name: 'allVersions:3' }))
+    expect(screen.getByRole('button', { name: 'hideVersions:3' })).toHaveAttribute('aria-expanded', 'true')
+    const list = document.getElementById('plaza-versions-list')
+    expect(list).not.toBeNull()
+    expect(within(list!).getAllByRole('button')).toHaveLength(1)
+    expect(within(list!).getByRole('button', { name: 'updateVersion' })).toHaveClass('plaza-version-action')
+    expect(within(list!).getByText('1.5.0')).toBeInTheDocument()
+  })
+
+  it('keeps non-Git updates on the official Installed page and explains the decision', async () => {
+    const { update, openPackage } = await openDetail(
+      { status: 'none' },
+      { variants: [] },
+      marketResult({ status: 'update-available', installedVersion: '1.0.0' }, false),
+    )
+
+    const primary = screen.getByRole('button', { name: 'openInstalled' })
+    expect(primary).toHaveClass('plaza-detail-primary')
+    expect(screen.getByText('decisionOfficialUpdate')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'updateVersion' })).toBeNull()
+
+    fireEvent.click(primary)
+    expect(openPackage).toHaveBeenCalledWith('plugin')
+    expect(update).not.toHaveBeenCalled()
   })
 
   it('shows update progress, logs, cancellation and the completion action', async () => {
