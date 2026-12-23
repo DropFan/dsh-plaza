@@ -132,6 +132,7 @@ interface ReadmeState {
 }
 
 const README_TIMEOUT_MS = 12_000
+const RENDER_BATCH = 100
 
 function readmeVariants(value: unknown): readonly ReadmeVariant[] | undefined {
   if (typeof value !== 'object' || value === null || !('variants' in value) || !Array.isArray(value.variants)) return undefined
@@ -175,6 +176,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
   const setSource = (url: string) => { sourceRef.current = url; setSourceState(url) }
   const [query, setQuery] = useState<PlazaQuery>(INITIAL_QUERY)
   const [draft, setDraft] = useState('')
+  const [renderLimit, setRenderLimit] = useState(RENDER_BATCH)
   const [view, setViewState] = useState<ViewMode>(initialPreferences.view)
   const [selected, setSelected] = useState<MarketEntry | null>(null)
   const [editingSources, setEditingSources] = useState(false)
@@ -327,7 +329,11 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     controller.invalidateDetails(); selectedRef.current = null; setSelected(null); setDetail(null)
     requestAnimationFrame(() => { returnFocus.current?.focus(); const top = sourcePreference(preferencesRef.current, source).scrollY; scrollRef.current?.scrollTo({ top }) })
   }
-  const showMore = async () => { await controller.more(); const count = controller.getSnapshot().listing?.value?.entries.length; if (count) remember({ loadedCount: count }) }
+  const showMore = async () => {
+    await controller.more()
+    const count = controller.getSnapshot().listing?.value?.entries.length
+    if (count) { setRenderLimit(limit => Math.max(limit, count)); remember({ loadedCount: count }) }
+  }
   const addSource = async () => {
     const draft = sourceDraft.trim()
     if (!draft) return
@@ -356,11 +362,13 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     const reduced = declaredQuery(query, metadata)
     if (reduced !== query) applyQuery(reduced)
   }, [metadata])
+  useEffect(() => { setRenderLimit(RENDER_BATCH) }, [query, source])
   const categories = Object.entries(metadata?.categories ?? {})
   const labels = Object.entries(metadata?.labels ?? {})
   const sortKeys = Object.entries(metadata?.sortKeys ?? {})
   const chips = filterChips(query)
   const visibleEntries = useMemo(() => result === null ? [] : filterEntries(result.entries, query), [result, query])
+  const shownEntries = visibleEntries.slice(0, renderLimit)
   const usesLocalFilters = query.compatibility !== 'all' || query.installation !== 'all'
   const scanningResults = usesLocalFilters && state.listing?.status === 'loading' && result?.nextOffset != null
   const currentIndex = state.indexes.find(index => index.url === source)
@@ -449,7 +457,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     {labels.length > 0 && <fieldset className={`plaza-labels${filtersOpen ? ' plaza-labels-open' : ''}`}><legend>{t('labels')}</legend>{labels.map(([id, item]) => <label key={id}><input type="checkbox" checked={query.labels.includes(id)} onChange={() => applyQuery({ ...query, labels: toggleLabel(query.labels, id) })} />{resolve(ctx, item.title, id)}</label>)}</fieldset>}
     {activeFilterCount(query) > 0 && <div className="plaza-chips">{query.text && <button aria-label={t('removeFilter', { name: query.text })} onClick={() => applyQuery(withText(query, ''))}>“{query.text}” ×</button>}{chips.map(chip => <button key={`${chip.kind}:${chip.id}`} aria-label={t('removeFilter', { name: chip.id })} onClick={() => applyQuery(removeFilterChip(query, chip))}>{chip.id} ×</button>)}{query.compatibility !== 'all' && <button onClick={() => applyQuery({ ...query, compatibility: 'all' })}>{compatibilityFilterText(query.compatibility, t)} ×</button>}{query.installation !== 'all' && <button onClick={() => applyQuery({ ...query, installation: 'all' })}>{installationFilterText(query.installation, t)} ×</button>}<button onClick={() => applyQuery(INITIAL_QUERY)}>{t('clear')}</button></div>}
     <div className="plaza-result-meta" aria-live="polite">{result && (scanningResults ? t('scanningResults', { visible: visibleEntries.length, total: result.total }) : usesLocalFilters ? t('filteredResults', { visible: visibleEntries.length, total: result.total }) : t('results', { count: result.total }))}{result && <span>{t('indexFetchedAt', { date: formatDateTime(result.fetchedAt, language) })}</span>}</div>
-    {status === 'error' ? <div className="plaza-state">{t('error')}<button onClick={() => void controller.load(source, query, Math.max(PAGE_SIZE, result?.entries.length ?? PAGE_SIZE))}>{t('retry')}</button></div> : status === 'loading' && !result ? <div className="plaza-state">{t('loading')}</div> : status === 'empty' || visibleEntries.length === 0 ? <div className="plaza-state">{t('empty')}{activeFilterCount(query) > 0 && <button type="button" onClick={() => applyQuery(INITIAL_QUERY)}>{t('clear')}</button>}</div> : <div className={view === 'grid' ? 'plaza-grid' : 'plaza-list'}>{visibleEntries.map(entry => <Card key={entry.name} entry={entry} onOpen={openDetail} onInstall={installVersion} onOpenInstalled={openInstalled} ctx={ctx} t={t} language={language} labels={metadata?.labels ?? EMPTY_LABELS} category={entry.metadata.category ? metadata?.categories[entry.metadata.category]?.title : undefined} />)}</div>}
-    {result?.nextOffset != null && <button className="plaza-more" type="button" disabled={status === 'more'} onClick={() => void showMore()}>{status === 'more' ? t('loading') : t('more')}</button>}
+    {status === 'error' ? <div className="plaza-state">{t('error')}<button onClick={() => void controller.load(source, query, Math.max(PAGE_SIZE, result?.entries.length ?? PAGE_SIZE))}>{t('retry')}</button></div> : status === 'loading' && !result ? <div className="plaza-state">{t('loading')}</div> : status === 'empty' || visibleEntries.length === 0 ? <div className="plaza-state">{t('empty')}{activeFilterCount(query) > 0 && <button type="button" onClick={() => applyQuery(INITIAL_QUERY)}>{t('clear')}</button>}</div> : <div className={view === 'grid' ? 'plaza-grid' : 'plaza-list'}>{shownEntries.map(entry => <Card key={entry.name} entry={entry} onOpen={openDetail} onInstall={installVersion} onOpenInstalled={openInstalled} ctx={ctx} t={t} language={language} labels={metadata?.labels ?? EMPTY_LABELS} category={entry.metadata.category ? metadata?.categories[entry.metadata.category]?.title : undefined} />)}</div>}
+    {(result?.nextOffset != null || visibleEntries.length > renderLimit) && <button className="plaza-more" type="button" disabled={status === 'more'} onClick={() => { if (visibleEntries.length > renderLimit) setRenderLimit(limit => limit + RENDER_BATCH); else void showMore() }}>{status === 'more' ? t('loading') : t('more')}</button>}
   </div></section>
 }

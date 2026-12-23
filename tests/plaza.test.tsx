@@ -88,6 +88,27 @@ describe('Plaza lifecycle', () => {
     expect(install).not.toHaveBeenCalled()
   })
 
+  it('renders large result sets in batches and reveals more without refetching', async () => {
+    const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url: 'https://example.test/index.json', title: 'Test' }] })
+    const { ctx } = context(listIndexes)
+    const base = marketResult()
+    const value = {
+      ...base, total: 250, nextOffset: null,
+      entries: Array.from({ length: 250 }, (_, index) => ({ ...base.entries[0], name: `plugin-${index}` })),
+    }
+    ctx.remote.pluginMarket.search.mockResolvedValue({ ok: true, value })
+    const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(100))
+    fireEvent.click(screen.getByRole('button', { name: 'more' }))
+    expect(screen.getAllByRole('article')).toHaveLength(200)
+    fireEvent.click(screen.getByRole('button', { name: 'more' }))
+    expect(screen.getAllByRole('article')).toHaveLength(250)
+    expect(screen.queryByRole('button', { name: 'more' })).toBeNull()
+    expect(ctx.remote.pluginMarket.search).toHaveBeenCalledTimes(1)
+  })
+
   it('survives React StrictMode effect replay and shows empty-source state', async () => {
     const { ctx, listIndexes } = context()
     const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn() } } as never)

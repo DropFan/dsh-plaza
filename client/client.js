@@ -64454,6 +64454,7 @@ const Card = react.default.memo(function Card$1({ entry, onOpen, onInstall, onOp
 	});
 });
 const README_TIMEOUT_MS = 12e3;
+const RENDER_BATCH = 100;
 function readmeVariants(value) {
 	if (typeof value !== "object" || value === null || !("variants" in value) || !Array.isArray(value.variants)) return void 0;
 	const items = value.variants;
@@ -64501,6 +64502,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 	};
 	const [query, setQuery] = (0, react.useState)(INITIAL_QUERY);
 	const [draft, setDraft] = (0, react.useState)("");
+	const [renderLimit, setRenderLimit] = (0, react.useState)(RENDER_BATCH);
 	const [view, setViewState] = (0, react.useState)(initialPreferences.view);
 	const [selected, setSelected] = (0, react.useState)(null);
 	const [editingSources, setEditingSources] = (0, react.useState)(false);
@@ -64742,7 +64744,10 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 	const showMore = async () => {
 		await controller.more();
 		const count = controller.getSnapshot().listing?.value?.entries.length;
-		if (count) remember({ loadedCount: count });
+		if (count) {
+			setRenderLimit((limit) => Math.max(limit, count));
+			remember({ loadedCount: count });
+		}
 	};
 	const addSource = async () => {
 		const draft$1 = sourceDraft.trim();
@@ -64789,11 +64794,15 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 		const reduced = declaredQuery(query, metadata);
 		if (reduced !== query) applyQuery(reduced);
 	}, [metadata]);
+	(0, react.useEffect)(() => {
+		setRenderLimit(RENDER_BATCH);
+	}, [query, source]);
 	const categories = Object.entries(metadata?.categories ?? {});
 	const labels = Object.entries(metadata?.labels ?? {});
 	const sortKeys = Object.entries(metadata?.sortKeys ?? {});
 	const chips = filterChips(query);
 	const visibleEntries = (0, react.useMemo)(() => result === null ? [] : filterEntries(result.entries, query), [result, query]);
+	const shownEntries = visibleEntries.slice(0, renderLimit);
 	const usesLocalFilters = query.compatibility !== "all" || query.installation !== "all";
 	const scanningResults = usesLocalFilters && state.listing?.status === "loading" && result?.nextOffset != null;
 	const currentIndex = state.indexes.find((index$2) => index$2.url === source);
@@ -65323,7 +65332,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 					})]
 				}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 					className: view === "grid" ? "plaza-grid" : "plaza-list",
-					children: visibleEntries.map((entry) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Card, {
+					children: shownEntries.map((entry) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Card, {
 						entry,
 						onOpen: openDetail,
 						onInstall: installVersion,
@@ -65335,11 +65344,14 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 						category: entry.metadata.category ? metadata?.categories[entry.metadata.category]?.title : void 0
 					}, entry.name))
 				}),
-				result?.nextOffset != null && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+				(result?.nextOffset != null || visibleEntries.length > renderLimit) && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
 					className: "plaza-more",
 					type: "button",
 					disabled: status === "more",
-					onClick: () => void showMore(),
+					onClick: () => {
+						if (visibleEntries.length > renderLimit) setRenderLimit((limit) => limit + RENDER_BATCH);
+						else showMore();
+					},
 					children: status === "more" ? t("loading") : t("more")
 				})
 			]
@@ -65366,7 +65378,7 @@ const zh = {
 	filters: "筛选条件（{count}）",
 	clear: "清除全部",
 	results: "{count} 个结果",
-	filteredResults: "已扫描全部 {total} 个结果，筛选后显示 {visible} 个",
+	filteredResults: "已扫描全部 {total} 个结果，筛选出 {visible} 个",
 	scanningResults: "正在扫描 {total} 个结果，已找到 {visible} 个…",
 	indexFetchedAt: "索引读取于 {date}",
 	loading: "正在加载…",
@@ -65462,7 +65474,7 @@ const en = {
 	filters: "Filters ({count})",
 	clear: "Clear all",
 	results: "{count} results",
-	filteredResults: "Showing {visible} after scanning all {total} results",
+	filteredResults: "Found {visible} after scanning all {total} results",
 	scanningResults: "Scanning {total} results, {visible} found so far…",
 	indexFetchedAt: "Index read at {date}",
 	loading: "Loading…",
