@@ -16,6 +16,7 @@ import { canonicalIndexUrl, sourceAlreadyExists } from './sources.js'
 import { installTargetLabel, presentedVersion, requestInstall, requestUpdate, sourceLabel, versionInstallable, type MarketVersion } from './install.js'
 import { readmeLinkResolver } from './links.js'
 import { readmeLanguageLabel, type ReadmeLanguage, type ReadmeVariant } from '../shared/readme.js'
+import { AttentionPanel } from './AttentionPanel.js'
 
 interface PlazaProps extends PluginTabProps {
   readonly ctx: ClientContext
@@ -466,6 +467,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
 
   return <section className="plaza" aria-labelledby="plaza-title"><div className="plaza-scroll" ref={scrollRef} onScroll={event => { scrollPosition.current = event.currentTarget.scrollTop }} onPointerUp={rememberScroll} onKeyUp={rememberScroll}>
     <header className="plaza-heading"><div><h2 id="plaza-title">{t('title')} <span className="plaza-version">Beta {PLAZA_VERSION}</span></h2><p>{t('subtitle')}</p></div><div className="plaza-source-controls"><select aria-label={t('source')} value={source} disabled={state.indexes.length === 0} onChange={event => chooseSource(event.target.value)}>{state.indexes.length === 0 && <option value="">{t('noSources')}</option>}{state.indexes.map((index: MarketIndexSummary) => <option value={index.url} key={index.url}>{resolve(ctx, index.title, index.url)}</option>)}</select><button type="button" onClick={() => setEditingSources(value => !value)}>{t('manageSources')}</button></div></header>
+    <AttentionPanel ctx={ctx} t={t} onOpen={openPackage} />
     {editingSources && <section className="plaza-sources" aria-labelledby="plaza-sources-title"><h3 id="plaza-sources-title">{t('sourcesTitle')}</h3><p>{t('sourcesTrust')}</p><ul>{state.indexes.map(index => <li key={index.url}><div><strong>{resolve(ctx, index.title, index.url)}</strong><span>{index.url}</span>{index.description && <small>{resolve(ctx, index.description, '')}</small>}{index.error && <small className="plaza-source-error">{t('sourceLastError', { error: index.error })}</small>}</div><button type="button" disabled={savingSource} onClick={() => void removeSource(index.url)}>{t('removeSource')}</button></li>)}</ul><div className="plaza-source-add"><input type="url" value={sourceDraft} onChange={event => setSourceDraft(event.target.value)} placeholder="https://example.com/index.json" aria-label={t('sourceUrl')} /><button type="button" disabled={savingSource || sourceDraft.trim() === ''} onClick={() => void addSource()}>{t('addSource')}</button></div>{sourceError !== null && <p className="plaza-source-error" role="alert">{t(sourceError === 'duplicate' ? 'sourceDuplicate' : sourceError === 'invalid' ? 'sourceInvalid' : sourceError === 'unavailable' ? 'sourceUnavailable' : 'sourceError')}</p>}</section>}
     <button type="button" className="plaza-filter-toggle" aria-expanded={filtersOpen} aria-controls="plaza-filters" onClick={() => setFiltersOpen(value => !value)}>{t('filters', { count: activeFilterCount(query) })}</button>
     <div id="plaza-filters" className={`plaza-toolbar${filtersOpen ? ' plaza-toolbar-open' : ''}`}>

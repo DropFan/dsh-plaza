@@ -19,6 +19,11 @@ export const zh = {
   installTrust: '此插件来自第三方索引“{source}”。安装后会以你的用户权限运行，请仅安装你信任的代码。',
   noSources: '尚未配置索引源', manageSources: '管理来源', sourcesTitle: '索引来源', sourcesTrust: '索引由第三方提供。只添加你信任的来源；其中的插件安装后会以你的权限运行。',
   sourceUrl: '索引 URL', addSource: '添加', removeSource: '移除', sourceLastError: '最近错误：{error}', sourceDuplicate: '此索引源已经添加。', sourceInvalid: '索引 URL 无效，请使用不含用户名、密码或片段的 HTTP(S) 地址。', sourceUnavailable: '当前 Profile 无法保存索引来源。', sourceError: '无法保存索引来源，请稍后重试。',
+  attention: '需要处理', attentionCount: '需要处理（{count}）', attentionClear: '未发现需要关注的插件状态', attentionChecking: '正在检查已安装插件…',
+  attentionError: '无法读取已安装插件的状态。', attentionNote: '这里只展示状态，处理操作请在已安装页完成。', attentionPartial: '部分版本检查未完成，可能没有显示全部更新。',
+  attentionKinds: '需要处理的类型', attentionAllKinds: '全部 {count}', attentionFailure: '加载异常', attentionUpdate: '可更新', attentionDisabled: '已停用', attentionRestricted: '只读或被覆盖',
+  attentionMissing: '安装文件缺失', attentionAvailable: '新版本 {version} 可用', attentionReadOnly: '只读：{reason}', attentionOverrides: '覆盖或关闭了 {count} 个内置项',
+  attentionManagementRequired: '插件管理所需，不能停用或卸载', attentionUnaddressable: '当前 Profile 的 patch 无法唯一定位这一项', attentionOpen: '在已安装中查看',
 } as const
 
 export type LocaleKey = keyof typeof zh
@@ -44,4 +49,9 @@ export const en: Record<LocaleKey, string> = {
   installTrust: 'This plugin comes from the third-party index “{source}”. It will run with your user permissions after installation. Install only code you trust.',
   noSources: 'No index sources configured', manageSources: 'Manage sources', sourcesTitle: 'Index sources', sourcesTrust: 'Indexes are provided by third parties. Add only sources you trust; installed plugins run with your permissions.',
   sourceUrl: 'Index URL', addSource: 'Add', removeSource: 'Remove', sourceLastError: 'Last error: {error}', sourceDuplicate: 'This index source is already added.', sourceInvalid: 'Use an HTTP(S) index URL without a user name, password, or fragment.', sourceUnavailable: 'This profile cannot save index sources.', sourceError: 'Could not save the index sources. Try again.',
+  attention: 'Needs attention', attentionCount: 'Needs attention ({count})', attentionClear: 'No plugin states need attention', attentionChecking: 'Checking installed plugins…',
+  attentionError: 'Could not read the state of installed plugins.', attentionNote: 'This is a status view only. Open the Installed page to take action.', attentionPartial: 'Some version checks did not finish, so not every update may be shown.',
+  attentionKinds: 'Types of attention', attentionAllKinds: 'All {count}', attentionFailure: 'Load failure', attentionUpdate: 'Update available', attentionDisabled: 'Disabled', attentionRestricted: 'Read-only or overridden',
+  attentionMissing: 'Installation files are missing', attentionAvailable: 'Version {version} is available', attentionReadOnly: 'Read-only: {reason}', attentionOverrides: 'Overrides or disables {count} built-in item(s)',
+  attentionManagementRequired: 'Plugin management needs it; it cannot be switched off or uninstalled', attentionUnaddressable: 'The profile patch cannot address this item uniquely', attentionOpen: 'View in Installed',
 }

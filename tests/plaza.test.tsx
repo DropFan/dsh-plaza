@@ -10,6 +10,9 @@ function context(listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [] }
   const locale = { active: 'en', locales: [], revision: 0 }
   const search = vi.fn()
   const readEntryDetail = vi.fn()
+  const listBundles = vi.fn().mockResolvedValue({ ok: true, value: [] })
+  const listPlugins = vi.fn().mockResolvedValue({ ok: true, value: [] })
+  const listVersions = vi.fn().mockResolvedValue({ ok: false, error: 'not-used' })
   return {
     ctx: {
       locale: {
@@ -17,10 +20,15 @@ function context(listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [] }
         subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
         resolveText: (text: string | Record<string, string>) => typeof text === 'string' ? text : text[locale.active] ?? text.en ?? '',
       },
-      remote: { pluginMarket: { listIndexes, search, readEntryDetail }, $on: vi.fn((_event: string, _listener: () => void) => () => {}) },
+      remote: {
+        pluginMarket: { listIndexes, search, readEntryDetail },
+        pluginManager: { listBundles, listPlugins, listVersions },
+        $on: vi.fn((_event: string, _listener: () => void) => () => {}),
+      },
       on: vi.fn(() => () => {}),
     },
     listIndexes,
+    pluginManager: { listBundles, listPlugins, listVersions },
   }
 }
 
@@ -157,12 +165,40 @@ describe('Plaza lifecycle', () => {
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(150))
     expect(ctx.remote.pluginMarket.search).toHaveBeenCalledTimes(3)
 
-    const listener = ctx.remote.$on.mock.calls.find(([event]) => event === 'plugin-manager/changed')?.[1]
-    expect(listener).toBeTypeOf('function')
-    await act(async () => { listener?.() })
+    const listeners = ctx.remote.$on.mock.calls.filter(([event]) => event === 'plugin-manager/changed').map(([, listener]) => listener)
+    expect(listeners.length).toBeGreaterThan(0)
+    await act(async () => { for (const listener of listeners) listener() })
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(100))
     expect(ctx.remote.pluginMarket.search).toHaveBeenCalledTimes(4)
     expect(ctx.remote.pluginMarket.search).toHaveBeenLastCalledWith(url, expect.objectContaining({ offset: 0, limit: 100 }))
+  })
+
+  it('shows read-only plugin health findings and opens the official Installed page', async () => {
+    const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url: 'https://example.test/index.json', title: 'Test' }] })
+    const { ctx, pluginManager } = context(listIndexes)
+    ctx.remote.pluginMarket.search.mockResolvedValue({ ok: true, value: marketResult() })
+    pluginManager.listBundles.mockResolvedValue({
+      ok: true,
+      value: [{
+        name: 'plugin', official: false, availability: 'profile', enabled: false, installed: true, removable: true,
+        readOnlyReason: 'management-required', rows: [], overrides: ['legacy'],
+      }],
+    })
+    const openPackage = vi.fn()
+    const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn(), list: vi.fn() } } as never)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={openPackage} />)
+
+    await screen.findByLabelText('details: plugin')
+    const toggle = await screen.findByRole('button', { name: 'attentionCount:2' })
+    fireEvent.click(toggle)
+    expect(screen.getByText('attentionNote')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'attentionKinds' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'attentionDisabled 1' })).toBeInTheDocument()
+    expect(screen.getByText('attentionReadOnly')).toBeInTheDocument()
+    expect(screen.getByText('attentionOverrides:1')).toBeInTheDocument()
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'attentionOpen' })[0]!)
+    expect(openPackage).toHaveBeenCalledWith('plugin')
   })
 
   it('survives React StrictMode effect replay and shows empty-source state', async () => {
