@@ -24,6 +24,14 @@ export const zh = {
   attentionKinds: '需要处理的类型', attentionAllKinds: '全部 {count}', attentionFailure: '加载异常', attentionUpdate: '可更新', attentionDisabled: '已停用', attentionRestricted: '只读或被覆盖',
   attentionMissing: '安装文件缺失', attentionAvailable: '新版本 {version} 可用', attentionReadOnly: '只读：{reason}', attentionOverrides: '覆盖或关闭了 {count} 个内置项',
   attentionManagementRequired: '插件管理所需，不能停用或卸载', attentionUnaddressable: '当前 Profile 的 patch 无法唯一定位这一项', attentionOpen: '在已安装中查看',
+  tasks: '任务', tasksCount: '任务（{count}）', tasksNote: '这里显示由 Plaza 发起的安装与更新；所有变更仍由官方 Plugin Manager 执行。',
+  tasksInstall: '安装', tasksUpdate: '更新', tasksInstalling: '安装中', tasksCancelling: '正在取消', tasksApplying: '正在应用变更', tasksRestoring: '正在恢复旧版本',
+  tasksDone: '已完成', tasksFailed: '失败', tasksCancelled: '已取消', tasksUnknown: '状态未知',
+  tasksRestartRequired: '需要重启 DSH 才能生效', tasksOverridden: '变更被更高优先级的配置覆盖', tasksRestored: '已恢复旧版本',
+  tasksCancelRequested: '已请求取消', tasksCancelTooLate: '已进入应用阶段，无法取消', tasksConnectionLost: '连接中断；Host 上的任务可能仍在进行',
+  tasksRestoreUnconfirmed: '尚未确认旧版本是否已恢复', tasksCancel: '取消任务', tasksRetry: '重新检查',
+  tasksShowLog: '显示日志', tasksHideLog: '隐藏日志', tasksOpen: '在已安装中查看', tasksDismiss: '关闭',
+  tasksLogTruncated: '仅显示最近的日志输出', tasksNoLog: '暂无安装日志', tasksLogLabel: '{name} 的安装日志', tasksAttempt: '仓库尝试 {index}/{total}',
 } as const
 
 export type LocaleKey = keyof typeof zh
@@ -54,4 +62,12 @@ export const en: Record<LocaleKey, string> = {
   attentionKinds: 'Types of attention', attentionAllKinds: 'All {count}', attentionFailure: 'Load failure', attentionUpdate: 'Update available', attentionDisabled: 'Disabled', attentionRestricted: 'Read-only or overridden',
   attentionMissing: 'Installation files are missing', attentionAvailable: 'Version {version} is available', attentionReadOnly: 'Read-only: {reason}', attentionOverrides: 'Overrides or disables {count} built-in item(s)',
   attentionManagementRequired: 'Plugin management needs it; it cannot be switched off or uninstalled', attentionUnaddressable: 'The profile patch cannot address this item uniquely', attentionOpen: 'View in Installed',
+  tasks: 'Tasks', tasksCount: 'Tasks ({count})', tasksNote: 'Shows installs and updates started from Plaza. The official Plugin Manager still performs every change.',
+  tasksInstall: 'Install', tasksUpdate: 'Update', tasksInstalling: 'Installing', tasksCancelling: 'Cancelling', tasksApplying: 'Applying changes', tasksRestoring: 'Restoring previous version',
+  tasksDone: 'Completed', tasksFailed: 'Failed', tasksCancelled: 'Cancelled', tasksUnknown: 'Status unknown',
+  tasksRestartRequired: 'Restart DSH to apply the change', tasksOverridden: 'The change was overridden by a higher-priority configuration', tasksRestored: 'The previous version was restored',
+  tasksCancelRequested: 'Cancellation requested', tasksCancelTooLate: 'Changes are being applied, so this task can no longer be cancelled', tasksConnectionLost: 'Connection lost; the task may still be running on the Host',
+  tasksRestoreUnconfirmed: 'Could not confirm whether the previous version was restored', tasksCancel: 'Cancel task', tasksRetry: 'Check again',
+  tasksShowLog: 'Show log', tasksHideLog: 'Hide log', tasksOpen: 'View in Installed', tasksDismiss: 'Dismiss',
+  tasksLogTruncated: 'Only the latest log output is shown', tasksNoLog: 'No installation log yet', tasksLogLabel: 'Installation log for {name}', tasksAttempt: 'Registry attempt {index}/{total}',
 }

@@ -17,6 +17,8 @@
 - `src/client/emoji.ts`：来自 github/gemoji 的 emoji shortcode 映射表（MIT）。
 - `src/client/links.ts`：README 相对链接到 GitHub/GitLab 仓库页面的解析。
 - `src/client/install.ts`：精确版本、兼容性、来源和官方安装 Owner 适配。
+- `src/client/attention.ts` / `AttentionPanel.tsx`：读取官方 Bundle/Plugin 状态并汇总需要处理的插件，写操作仍交给官方页面。
+- `src/client/tasks.ts` / `TaskPanel.tsx`：观察 Plaza 发起的安装/更新任务、日志、取消与恢复结果。
 - `src/client/query.ts` / `sources.ts`：查询与索引来源纯逻辑。
 - `src/client/plaza.css`：只使用 DSH Theme Token 的响应式样式。
 - `locale/`：Plugin Manager 展示用中英文元数据。

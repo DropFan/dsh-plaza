@@ -17,10 +17,13 @@ import { installTargetLabel, presentedVersion, requestInstall, requestUpdate, so
 import { readmeLinkResolver } from './links.js'
 import { readmeLanguageLabel, type ReadmeLanguage, type ReadmeVariant } from '../shared/readme.js'
 import { AttentionPanel } from './AttentionPanel.js'
+import { TaskPanel } from './TaskPanel.js'
+import type { PlazaTaskCenter } from './tasks.js'
 
 interface PlazaProps extends PluginTabProps {
   readonly ctx: ClientContext
   readonly controller: PlazaController
+  readonly taskCenter: PlazaTaskCenter
   readonly t: (key: import('./locales.js').LocaleKey, params?: Record<string, string | number>) => string
 }
 
@@ -179,7 +182,7 @@ function imageUrl(endpoint: string, document: string, path: string): string | un
 
 function documentBase(): string { return typeof document === 'undefined' ? 'http://localhost/' : document.baseURI }
 
-export function Plaza({ ctx, controller, t, install, update, openPackage }: PlazaProps) {
+export function Plaza({ ctx, controller, taskCenter, t, install, update, openPackage }: PlazaProps) {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const subscribeLocale = useCallback((listener: () => void) => ctx.locale.subscribe(listener), [ctx.locale])
   const getLocaleSnapshot = useCallback(() => ctx.locale.getSnapshot(), [ctx.locale])
@@ -333,11 +336,14 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
   }
   const setView = (next: ViewMode) => { setViewState(next); save({ ...preferencesRef.current, view: next }) }
   const installVersion = useCallback((entry: MarketEntry, version: MarketVersion) => {
-    requestInstall(install, entry, version, resolve(ctx, entry.title, entry.name))
-  }, [ctx, install])
+    const title = resolve(ctx, entry.title, entry.name)
+    const forget = taskCenter.expectInstall(entry, version.version, title)
+    if (!requestInstall(install, entry, version, title)) forget()
+  }, [ctx, install, taskCenter])
   const updateVersion = useCallback((entry: MarketEntry, version: MarketVersion) => {
-    requestUpdate(update, entry, version)
-  }, [update])
+    const forget = taskCenter.expectUpdate(entry, version.version, resolve(ctx, entry.title, entry.name), entry.installation.installedVersion)
+    if (!requestUpdate(update, entry, version)) forget()
+  }, [ctx, taskCenter, update])
   const readDetail = useCallback(async (entry: MarketEntry) => {
     setDetailRequest(value => value + 1)
     setDetail({ status: 'loading' })
@@ -431,6 +437,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     }
     return <section className="plaza-detail" aria-labelledby="plaza-detail-title">
       <button type="button" className="plaza-back" autoFocus onClick={closeDetail}>← {t('back')}</button>
+      <TaskPanel center={taskCenter} t={t} onOpen={openPackage} />
       <header><PluginIcon entry={selected} /><div className="plaza-detail-heading"><h2 id="plaza-detail-title">{resolve(ctx, selected.title, selected.name)}</h2><p>{selected.name} · {version.version}</p></div>{selected.installation.status === 'not-installed'
         ? <button type="button" className="plaza-action" disabled={!versionInstallable(version)} onClick={() => installVersion(selected, version)}>{t('install')}</button>
         : <button type="button" className="plaza-action" onClick={() => openPackage(selected.name)}>{t('openInstalled')}</button>}</header>
@@ -468,6 +475,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
   return <section className="plaza" aria-labelledby="plaza-title"><div className="plaza-scroll" ref={scrollRef} onScroll={event => { scrollPosition.current = event.currentTarget.scrollTop }} onPointerUp={rememberScroll} onKeyUp={rememberScroll}>
     <header className="plaza-heading"><div><h2 id="plaza-title">{t('title')} <span className="plaza-version">Beta {PLAZA_VERSION}</span></h2><p>{t('subtitle')}</p></div><div className="plaza-source-controls"><select aria-label={t('source')} value={source} disabled={state.indexes.length === 0} onChange={event => chooseSource(event.target.value)}>{state.indexes.length === 0 && <option value="">{t('noSources')}</option>}{state.indexes.map((index: MarketIndexSummary) => <option value={index.url} key={index.url}>{resolve(ctx, index.title, index.url)}</option>)}</select><button type="button" onClick={() => setEditingSources(value => !value)}>{t('manageSources')}</button></div></header>
     <AttentionPanel ctx={ctx} t={t} onOpen={openPackage} />
+    <TaskPanel center={taskCenter} t={t} onOpen={openPackage} />
     {editingSources && <section className="plaza-sources" aria-labelledby="plaza-sources-title"><h3 id="plaza-sources-title">{t('sourcesTitle')}</h3><p>{t('sourcesTrust')}</p><ul>{state.indexes.map(index => <li key={index.url}><div><strong>{resolve(ctx, index.title, index.url)}</strong><span>{index.url}</span>{index.description && <small>{resolve(ctx, index.description, '')}</small>}{index.error && <small className="plaza-source-error">{t('sourceLastError', { error: index.error })}</small>}</div><button type="button" disabled={savingSource} onClick={() => void removeSource(index.url)}>{t('removeSource')}</button></li>)}</ul><div className="plaza-source-add"><input type="url" value={sourceDraft} onChange={event => setSourceDraft(event.target.value)} placeholder="https://example.com/index.json" aria-label={t('sourceUrl')} /><button type="button" disabled={savingSource || sourceDraft.trim() === ''} onClick={() => void addSource()}>{t('addSource')}</button></div>{sourceError !== null && <p className="plaza-source-error" role="alert">{t(sourceError === 'duplicate' ? 'sourceDuplicate' : sourceError === 'invalid' ? 'sourceInvalid' : sourceError === 'unavailable' ? 'sourceUnavailable' : 'sourceError')}</p>}</section>}
     <button type="button" className="plaza-filter-toggle" aria-expanded={filtersOpen} aria-controls="plaza-filters" onClick={() => setFiltersOpen(value => !value)}>{t('filters', { count: activeFilterCount(query) })}</button>
     <div id="plaza-filters" className={`plaza-toolbar${filtersOpen ? ' plaza-toolbar-open' : ''}`}>

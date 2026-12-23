@@ -51,6 +51,10 @@ DSH Plaza 不依赖 dshmarket 的代码、HTTP 接口或 `.dsh-market` 状态文
 
 已安装插件的启停、配置、更新和卸载仍由官方 Installed 页面承担。市场中的已安装状态调用 `openPackage(name)` 进入官方详情。
 
+### 需要处理
+
+Plaza 顶部提供只读的「需要处理」汇总，从 `pluginManager.listBundles` 和 `listPlugins` 汇总加载或激活失败、可更新、已停用、只读或配置被覆盖的条目。可更新状态通过官方版本列表检查；版本检查失败明确标注结果不完整。每项都通过 `openPackage(name)` 进入官方 Installed 页面处理，Plaza 不提供停用、卸载或批量升级入口。
+
 ## 4. 插件列表设计
 
 ### 默认规则网格
@@ -147,6 +151,8 @@ install({ spec, registry?, title, version })
 
 由官方 Plugin Manager 处理安装前检查、信任提示、Registry、安装日志、取消、断线恢复、构建脚本审批和 HMR/重启结果。
 
+Plaza 只观察自己交给 Owner 的安装和更新任务：订阅 `plugin-manager` 的 install-state、update-state、install-log 和 changed 公开事件，并在 Host 任务仍活动时用 `waitForInstall` 复查结果。`waitForInstall` 返回空只表示无法确认，不推断为成功或取消。更新失败并回滚时，用 `listBundles` 确认旧版本是否恢复。任务面板只展示进度、取消、日志和结果，不替代官方对话框，也不重复发起写入。
+
 对于已安装、可更新或 DSH 提供的条目，调用：
 
 ```ts
@@ -167,6 +173,8 @@ DSH Plaza Client Tab
   │   └─ listIndexes / setIndexes
   ├─ Install Adapter
   │   └─ plugins.tab owner.install
+  ├─ Task Observer
+  │   └─ pluginManager events / waitForInstall / listBundles
   └─ Installed Navigation
       └─ plugins.tab owner.openPackage
 
@@ -201,8 +209,9 @@ Official Host
 - 网格/列表模式；
 - 每个来源的查询；
 - 高级筛选展开状态。
+- 未结束任务在 `sessionStorage` 中的恢复提示：requestId、名称、版本和阶段。它只用于刷新后重新观察 Host 当前任务，可随时丢弃，不是安装事务、日志或权威状态。
 
-浏览器存储不得保存安装事务或权威插件状态。
+浏览器存储不得保存权威插件状态或安装结果；任务结果必须来自 Host 的公开接口。
 
 ## 9. MVP 不实现
 

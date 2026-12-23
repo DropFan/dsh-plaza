@@ -4,31 +4,56 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Plaza } from '../src/client/Plaza.js'
 import { PlazaController } from '../src/client/controller.js'
 import { INITIAL_QUERY } from '../src/client/query.js'
+import { PlazaTaskCenter } from '../src/client/tasks.js'
 
 function context(listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [] })) {
   const listeners = new Set<() => void>()
+  const remoteListeners = new Map<string, Set<(payload?: unknown) => void>>()
+  const connectionListeners = new Set<() => void>()
   const locale = { active: 'en', locales: [], revision: 0 }
   const search = vi.fn()
   const readEntryDetail = vi.fn()
   const listBundles = vi.fn().mockResolvedValue({ ok: true, value: [] })
   const listPlugins = vi.fn().mockResolvedValue({ ok: true, value: [] })
   const listVersions = vi.fn().mockResolvedValue({ ok: false, error: 'not-used' })
-  return {
-    ctx: {
-      locale: {
-        getLocale: () => locale, getSnapshot: () => locale,
-        subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
-        resolveText: (text: string | Record<string, string>) => typeof text === 'string' ? text : text[locale.active] ?? text.en ?? '',
-      },
-      remote: {
-        pluginMarket: { listIndexes, search, readEntryDetail },
-        pluginManager: { listBundles, listPlugins, listVersions },
-        $on: vi.fn((_event: string, _listener: () => void) => () => {}),
-      },
-      on: vi.fn(() => () => {}),
+  const waitForInstall = vi.fn(async (): Promise<unknown> => ({ ok: true, value: null }))
+  const cancelInstall = vi.fn(async (): Promise<unknown> => ({ ok: true, value: { status: 'cancelled' } }))
+  const $on = vi.fn((event: string, listener: (payload?: unknown) => void) => {
+    const entry = remoteListeners.get(event) ?? new Set()
+    remoteListeners.set(event, entry)
+    entry.add(listener)
+    return () => { entry.delete(listener) }
+  })
+  const on = vi.fn((event: string, listener: () => void) => {
+    if (event === 'connection/reset') connectionListeners.add(listener)
+    return () => { connectionListeners.delete(listener) }
+  })
+  const ctx = {
+    locale: {
+      getLocale: () => locale, getSnapshot: () => locale,
+      subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener) },
+      resolveText: (text: string | Record<string, string>) => typeof text === 'string' ? text : text[locale.active] ?? text.en ?? '',
     },
+    remote: {
+      pluginMarket: { listIndexes, search, readEntryDetail },
+      pluginManager: { listBundles, listPlugins, listVersions, waitForInstall, cancelInstall },
+      $on,
+    },
+    on,
+  }
+  const emit = (event: string, payload?: unknown) => {
+    for (const listener of [...(remoteListeners.get(event) ?? [])]) listener(payload)
+  }
+  const resetConnection = () => {
+    for (const listener of [...connectionListeners]) listener()
+  }
+  return {
+    ctx,
     listIndexes,
-    pluginManager: { listBundles, listPlugins, listVersions },
+    pluginManager: { listBundles, listPlugins, listVersions, waitForInstall, cancelInstall },
+    taskCenter: new PlazaTaskCenter(ctx as never),
+    emit,
+    resetConnection,
   }
 }
 
@@ -62,13 +87,13 @@ function marketResult() {
 
 async function openDetail(detail: unknown, readme: unknown = { variants: [] }) {
   const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url: 'https://example.test/index.json', title: 'Test' }] })
-  const { ctx } = context(listIndexes)
+  const { ctx, taskCenter } = context(listIndexes)
   ctx.remote.pluginMarket.search.mockResolvedValue({ ok: true, value: marketResult() })
   ctx.remote.pluginMarket.readEntryDetail.mockResolvedValue({ ok: true, value: detail })
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => readme })
   vi.stubGlobal('fetch', fetchMock)
   const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
-  render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+  render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
   await screen.findByLabelText('details: plugin')
   fireEvent.click(screen.getByLabelText('details: plugin'))
   return { ctx, fetchMock, controller }
@@ -77,13 +102,13 @@ async function openDetail(detail: unknown, readme: unknown = { variants: [] }) {
 describe('Plaza lifecycle', () => {
   it('routes the Git update button to owner.update and exposes the filter panel state', async () => {
     const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url: 'https://example.test/index.json', title: 'Test' }] })
-    const { ctx } = context(listIndexes)
+    const { ctx, taskCenter } = context(listIndexes)
     ctx.remote.pluginMarket.search.mockResolvedValue({ ok: true, value: marketResult() })
     ctx.remote.pluginMarket.readEntryDetail.mockResolvedValue({ ok: true, value: { status: 'none' } })
     const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
     const install = vi.fn()
     const update = vi.fn()
-    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={install} update={update} openPackage={vi.fn()} />)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={install} update={update} openPackage={vi.fn()} />)
 
     await screen.findByLabelText('details: plugin')
     const toggle = screen.getByRole('button', { name: 'filters:0' })
@@ -97,9 +122,59 @@ describe('Plaza lifecycle', () => {
     expect(install).not.toHaveBeenCalled()
   })
 
+  it('shows update progress, logs, cancellation and the completion action', async () => {
+    const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url: 'https://example.test/index.json', title: 'Test' }] })
+    const { ctx, taskCenter, pluginManager, emit } = context(listIndexes)
+    ctx.remote.pluginMarket.search.mockResolvedValue({ ok: true, value: marketResult() })
+    ctx.remote.pluginMarket.readEntryDetail.mockResolvedValue({ ok: true, value: { status: 'none' } })
+    let settle!: (value: unknown) => void
+    const installResult = new Promise<unknown>(resolve => { settle = resolve })
+    pluginManager.waitForInstall.mockReturnValueOnce(installResult)
+    pluginManager.cancelInstall.mockResolvedValueOnce({ ok: true, value: { status: 'too-late' } })
+    const update = vi.fn()
+    const openPackage = vi.fn()
+    const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={vi.fn()} update={update} openPackage={openPackage} />)
+
+    await screen.findByLabelText('details: plugin')
+    fireEvent.click(screen.getByLabelText('details: plugin'))
+    fireEvent.click(await screen.findByRole('button', { name: 'updateVersion' }))
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'tasksCount:1' })).toBeNull()
+
+    await act(async () => {
+      emit('plugin-manager/update-state', { requestId: 'u1', step: 'checking' })
+      emit('plugin-manager/update-state', { requestId: 'u1', step: 'removing' })
+      emit('plugin-manager/update-state', { requestId: 'u1', step: 'installing' })
+    })
+    expect(pluginManager.waitForInstall).toHaveBeenCalledWith('u1')
+    fireEvent.click(await screen.findByRole('button', { name: 'tasksCount:1' }))
+    expect(screen.getByText('tasksNote')).toBeInTheDocument()
+    expect(screen.getByText('tasksUpdate')).toBeInTheDocument()
+    expect(screen.getByText('tasksInstalling')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'tasksShowLog' }))
+    await act(async () => {
+      emit('plugin-manager/install-log', { requestId: 'u1', jobId: 'j1', argv: [], cwd: '/tmp', stream: 'stdout', text: 'Resolving package\n' })
+    })
+    expect(screen.getByLabelText('tasksLogLabel')).toHaveTextContent('Resolving package')
+
+    fireEvent.click(screen.getByRole('button', { name: 'tasksCancel' }))
+    await waitFor(() => expect(pluginManager.cancelInstall).toHaveBeenCalledWith('u1'))
+    expect(await screen.findByText('tasksCancelTooLate')).toBeInTheDocument()
+
+    await act(async () => {
+      settle({ ok: true, value: { changed: true, application: 'applied', stage: 'install', target: 'plugin' } })
+      await installResult
+    })
+    expect(await screen.findByText('tasksDone')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'tasksOpen' }))
+    expect(openPackage).toHaveBeenCalledWith('plugin')
+  })
+
   it('renders large result sets in batches and reveals more without refetching', async () => {
     const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url: 'https://example.test/index.json', title: 'Test' }] })
-    const { ctx } = context(listIndexes)
+    const { ctx, taskCenter } = context(listIndexes)
     const base = marketResult()
     const value = {
       ...base, total: 250, nextOffset: null,
@@ -107,7 +182,7 @@ describe('Plaza lifecycle', () => {
     }
     ctx.remote.pluginMarket.search.mockResolvedValue({ ok: true, value })
     const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
-    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
 
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(100))
     fireEvent.click(screen.getByRole('button', { name: 'more' }))
@@ -130,7 +205,7 @@ describe('Plaza lifecycle', () => {
       sources: { [url]: { query: INITIAL_QUERY, loadedCount: 5000, scrollY: 0 } },
     }))
     const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url, title: 'Test' }] })
-    const { ctx } = context(listIndexes)
+    const { ctx, taskCenter } = context(listIndexes)
     const base = marketResult()
     const entries = Array.from({ length: 250 }, (_, index) => ({ ...base.entries[0], name: `plugin-${index}` }))
     ctx.remote.pluginMarket.search.mockImplementation((_url: string, options: { offset: number; limit: number }) => {
@@ -138,7 +213,7 @@ describe('Plaza lifecycle', () => {
       return Promise.resolve({ ok: true, value: { ...base, total: 250, nextOffset: end < 250 ? end : null, entries: entries.slice(options.offset, end) } })
     })
     const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
-    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
 
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(100))
     expect(ctx.remote.pluginMarket.search).toHaveBeenCalledTimes(1)
@@ -148,7 +223,7 @@ describe('Plaza lifecycle', () => {
   it('caps plugin-manager reloads at one render batch', async () => {
     const url = 'https://example.test/index.json'
     const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url, title: 'Test' }] })
-    const { ctx } = context(listIndexes)
+    const { ctx, taskCenter } = context(listIndexes)
     const base = marketResult()
     const entries = Array.from({ length: 250 }, (_, index) => ({ ...base.entries[0], name: `plugin-${index}` }))
     ctx.remote.pluginMarket.search.mockImplementation((_url: string, options: { offset: number; limit: number }) => {
@@ -156,7 +231,7 @@ describe('Plaza lifecycle', () => {
       return Promise.resolve({ ok: true, value: { ...base, total: 250, nextOffset: end < 250 ? end : null, entries: entries.slice(options.offset, end) } })
     })
     const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
-    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
 
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(50))
     fireEvent.click(screen.getByRole('button', { name: 'more' }))
@@ -175,7 +250,7 @@ describe('Plaza lifecycle', () => {
 
   it('shows read-only plugin health findings and opens the official Installed page', async () => {
     const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url: 'https://example.test/index.json', title: 'Test' }] })
-    const { ctx, pluginManager } = context(listIndexes)
+    const { ctx, taskCenter, pluginManager } = context(listIndexes)
     ctx.remote.pluginMarket.search.mockResolvedValue({ ok: true, value: marketResult() })
     pluginManager.listBundles.mockResolvedValue({
       ok: true,
@@ -186,7 +261,7 @@ describe('Plaza lifecycle', () => {
     })
     const openPackage = vi.fn()
     const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn(), list: vi.fn() } } as never)
-    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={openPackage} />)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={openPackage} />)
 
     await screen.findByLabelText('details: plugin')
     const toggle = await screen.findByRole('button', { name: 'attentionCount:2' })
@@ -202,9 +277,9 @@ describe('Plaza lifecycle', () => {
   })
 
   it('survives React StrictMode effect replay and shows empty-source state', async () => {
-    const { ctx, listIndexes } = context()
+    const { ctx, listIndexes, taskCenter } = context()
     const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn() } } as never)
-    render(<StrictMode><Plaza {...pageProps} ctx={ctx as never} controller={controller} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} /></StrictMode>)
+    render(<StrictMode><Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} /></StrictMode>)
     await act(async () => {})
     expect(listIndexes).toHaveBeenCalled()
     expect(screen.getByText('empty')).toBeInTheDocument()

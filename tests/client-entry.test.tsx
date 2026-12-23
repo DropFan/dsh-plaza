@@ -12,7 +12,8 @@ describe('client entry', () => {
     const ctx = {
       effect: vi.fn((callback: () => unknown) => callback()),
       locale: { register: registerLocale, bind: () => (key: string) => key, resolveText: String },
-      remote: { pluginMarket: {} },
+      remote: { pluginMarket: {}, $on: vi.fn(() => () => {}) },
+      on: vi.fn(() => () => {}),
       slots: { inject, register },
     }
     apply(ctx as never)
