@@ -64582,7 +64582,7 @@ function Plaza({ ctx, controller, t, install, update, openPackage }) {
 		if (entry !== null) readDetail(entry);
 	}, [language]);
 	(0, react.useEffect)(() => {
-		if (selected === null || detailDoc === void 0 || detailDoc.origin === "locale") {
+		if (selected === null || detailDoc === void 0) {
 			setReadme(null);
 			return;
 		}

@@ -254,7 +254,7 @@ export function Plaza({ ctx, controller, t, install, update, openPackage }: Plaz
     if (entry !== null) void readDetail(entry)
   }, [language])
   useEffect(() => {
-    if (selected === null || detailDoc === undefined || detailDoc.origin === 'locale') {
+    if (selected === null || detailDoc === undefined) {
       setReadme(null)
       return
     }

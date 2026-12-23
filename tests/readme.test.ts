@@ -323,6 +323,29 @@ describe('ReadmeService', () => {
     expect(fetchBytes.mock.calls.some(([url]) => String(url).includes('jsdelivr'))).toBe(false)
   })
 
+  it('discovers package README variants for locale-origin details', async () => {
+    const prefix = 'https://cdn.jsdelivr.net/npm/plugin@1.0.0/'
+    const fetchBytes = vi.fn(async (url: string) => {
+      if (!url.startsWith(prefix)) return undefined
+      const path = decodeURIComponent(url.slice(prefix.length))
+      if (path === 'README.md') return encode('# Plugin\n\nThis README explains how to install, configure and use this plugin.')
+      if (path === 'README.zh-CN.md') return encode('# 插件\n\n这是中文说明，介绍安装和使用方式。')
+      return undefined
+    })
+    const market = { entry: vi.fn().mockResolvedValue(npmEntry()) }
+    const service = new ReadmeService(market, { fetchBytes })
+
+    const body = await (await service.handleVariants(variantsRequest({ origin: 'locale' }))).json() as ReadmeVariantsResponse
+    expect(body.variants.map((variant) => [variant.language, variant.path, variant.origin])).toEqual([
+      ['en', 'README.md', 'readme'],
+      ['zh', 'README.zh-CN.md', 'readme'],
+    ])
+    const calls = fetchBytes.mock.calls.length
+    expect(await (await service.handleVariants(variantsRequest())).json()).toEqual(body)
+    expect(fetchBytes).toHaveBeenCalledTimes(calls)
+    expect(market.entry).toHaveBeenCalledTimes(1)
+  })
+
   it('returns no variants when only one language exists or the request is invalid', async () => {
     const fetchBytes = vi.fn(async (url: string) => url ===
       'https://cdn.jsdelivr.net/npm/plugin@1.0.0/README.md' ? encode('# Plugin\n\nEnglish only documentation for this plugin.') : undefined)
@@ -331,7 +354,7 @@ describe('ReadmeService', () => {
 
     expect(await (await service.handleVariants(variantsRequest())).json()).toEqual({ variants: [] })
     const before = market.entry.mock.calls.length
-    expect(await (await service.handleVariants(variantsRequest({ origin: 'locale' }))).json()).toEqual({ variants: [] })
+    expect(await (await service.handleVariants(variantsRequest({ origin: 'other' }))).json()).toEqual({ variants: [] })
     expect(market.entry).toHaveBeenCalledTimes(before)
   })
 

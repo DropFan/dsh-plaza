@@ -482,7 +482,7 @@ export class ReadmeService {
       index !== '' &&
       name !== '' &&
       version !== '' &&
-      (origin === 'readme' || origin === 'repository')
+      (origin === 'readme' || origin === 'repository' || origin === 'locale')
     ) {
       try {
         variants = await this.variantsFor(index, name, version, origin, request.signal)
@@ -519,10 +519,12 @@ export class ReadmeService {
     index: string,
     name: string,
     version: string,
-    origin: ReadmeOrigin,
+    origin: ReadmeOrigin | 'locale',
     signal: AbortSignal,
   ): Promise<ReadmeVariant[]> {
-    const key = `${index}\0${name}\0${version}\0${origin}`
+    // locale 详情来自发布包内的 meta.detail 文档，README 探测与 readme 来源走同一组位置。
+    const packageOrigin: ReadmeOrigin = origin === 'locale' ? 'readme' : origin
+    const key = `${index}\0${name}\0${version}\0${packageOrigin}`
     const now = this.now()
     const cached = this.cache.get(key)
     if (cached !== undefined && cached.expiresAt > now) {
@@ -531,7 +533,7 @@ export class ReadmeService {
     }
     const existing = this.pending.get(key)
     if (existing !== undefined) return existing
-    const work = this.discover(index, name, version, origin, signal)
+    const work = this.discover(index, name, version, packageOrigin, signal)
       .then((variants) => {
         this.cache.set(key, {
           variants,

@@ -174,12 +174,29 @@ describe('Plaza lifecycle', () => {
     expect(screen.queryByRole('group', { name: 'readmeLanguage' })).toBeNull()
   })
 
-  it('does not request README variants for localized plugin details', async () => {
+  it('shows README language switch for locale-origin README details', async () => {
+    const chinese = '# 中文说明\n\n这是中文 README 正文。'
+    const english = '# English README\n\nEnglish README body.'
     const { fetchMock } = await openDetail(
-      { status: 'found', origin: 'locale', markdown: '# Localized details\n\nLocalized body.', document: 'doc-local' },
+      { status: 'found', origin: 'locale', markdown: chinese, document: 'doc-local' },
+      { variants: [
+        { language: 'zh', origin: 'readme', path: 'README.md', markdown: chinese, document: 'doc-zh' },
+        { language: 'en', origin: 'readme', path: 'README_en.md', markdown: english, document: 'doc-en' },
+      ] },
     )
-    expect(await screen.findByRole('heading', { name: 'Localized details' })).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
-    expect(screen.queryByRole('group', { name: 'readmeLanguage' })).toBeNull()
+
+    const group = await screen.findByRole('group', { name: 'readmeLanguage' })
+    expect(Array.from(group.querySelectorAll('button'), (button) => button.textContent)).toEqual(['中文', 'English'])
+    expect(screen.getByRole('button', { name: '中文' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText('detailOrigin:detailOriginLocale')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(new URL(String(fetchMock.mock.calls[0]![0])).searchParams.get('origin')).toBe('locale')
+
+    fireEvent.click(screen.getByRole('button', { name: 'English' }))
+    expect(await screen.findByText('English README body.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('detailOrigin:detailOriginReadme')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })
