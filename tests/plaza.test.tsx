@@ -360,6 +360,59 @@ describe('Plaza lifecycle', () => {
     expect(openPackage).toHaveBeenCalledWith('plugin')
   })
 
+  it('does not recheck attention in a loop when the remote getter returns a new proxy', async () => {
+    const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url: 'https://example.test/index.json', title: 'Test' }] })
+    const { ctx, taskCenter, pluginManager } = context(listIndexes)
+    let managerReads = 0
+    Object.defineProperty(ctx.remote, 'pluginManager', {
+      configurable: true,
+      get: () => {
+        managerReads++
+        return { ...pluginManager }
+      },
+    })
+    ctx.remote.pluginMarket.search.mockResolvedValue({ ok: true, value: marketResult() })
+    pluginManager.listBundles.mockResolvedValue({
+      ok: true,
+      value: [{
+        name: 'plugin', official: false, availability: 'profile', enabled: false, installed: true, removable: true,
+        rows: [], overrides: [],
+      }],
+    })
+    const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+
+    const toggle = await screen.findByRole('button', { name: 'attentionCount:1' })
+    expect(pluginManager.listPlugins).toHaveBeenCalledTimes(1)
+    fireEvent.click(toggle)
+    expect(pluginManager.listPlugins).toHaveBeenCalledTimes(1)
+    expect(managerReads).toBeGreaterThan(0)
+  })
+
+  it('keeps the last attention count visible while a recheck is pending', async () => {
+    const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url: 'https://example.test/index.json', title: 'Test' }] })
+    const { ctx, taskCenter, pluginManager, emit } = context(listIndexes)
+    ctx.remote.pluginMarket.search.mockResolvedValue({ ok: true, value: marketResult() })
+    const bundle = {
+      name: 'plugin', official: false, availability: 'profile', enabled: false, installed: true, removable: true,
+      rows: [], overrides: [],
+    }
+    pluginManager.listBundles.mockResolvedValue({ ok: true, value: [bundle] })
+    let finish: (() => void) | undefined
+    pluginManager.listPlugins
+      .mockResolvedValueOnce({ ok: true, value: [] })
+      .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ok: true, value: [] }) }))
+    const controller = new PlazaController({ ...ctx.remote, pluginRegistryProbe: { fastest: vi.fn().mockResolvedValue({ ok: false }) } } as never)
+    render(<Plaza {...pageProps} ctx={ctx as never} controller={controller} taskCenter={taskCenter} t={t as never} install={vi.fn()} update={vi.fn()} openPackage={vi.fn()} />)
+
+    await screen.findByRole('button', { name: 'attentionCount:1' })
+    act(() => { emit('plugin-manager/changed') })
+    await waitFor(() => expect(pluginManager.listPlugins).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('button', { name: 'attentionCount:1' })).toBeInTheDocument()
+    await act(async () => { finish?.() })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'attentionCount:1' })).toBeInTheDocument())
+  })
+
   it('shows filter scan progress and resumes after a stopped scan', async () => {
     const url = 'https://example.test/index.json'
     const listIndexes = vi.fn().mockResolvedValue({ ok: true, value: [{ url, title: 'Test' }] })

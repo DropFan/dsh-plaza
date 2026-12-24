@@ -47,7 +47,8 @@ export function AttentionPanel({ ctx, t, onOpen }: AttentionPanelProps) {
     if (next === null) { setStatus('error'); return }
     setReport(next)
     setStatus('ready')
-  }, [ctx.remote.pluginManager])
+    // Cordis returns a new traced proxy on each property read; only ctx is stable.
+  }, [ctx])
 
   useEffect(() => {
     void check()
@@ -63,7 +64,7 @@ export function AttentionPanel({ ctx, t, onOpen }: AttentionPanelProps) {
   }, [check, ctx])
 
   const total = report?.items.length ?? 0
-  const label = status === 'ready' && report !== null
+  const label = report !== null
     ? total === 0 ? t('attentionClear') : t('attentionCount', { count: total })
     : t('attention')
   const shown = report === null ? [] : kind === null ? report.items : report.items.filter(item => item.kind === kind)
