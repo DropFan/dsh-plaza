@@ -1,10 +1,14 @@
 import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { apply } from '../src/client/index.js'
+import { apply, inject as clientInject } from '../src/client/index.js'
 
 vi.mock('../src/client/Plaza.js', () => ({ Plaza: () => React.createElement('div', null, 'plaza') }))
 
 describe('client entry', () => {
+  it('declares the plugin manager remote it reads', () => {
+    expect(clientInject).toContain('remote.pluginManager')
+  })
+
   it('registers a late-load-safe plugins tab', () => {
     const register = vi.fn(() => () => {})
     const inject = vi.fn((_name, callback: () => unknown) => callback())

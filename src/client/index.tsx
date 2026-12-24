@@ -13,7 +13,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 const NS = 'dshPlaza'
 
-export const inject = ['slots', 'locale', 'remote', 'remote.pluginMarket', 'remote.pluginRegistryProbe']
+export const inject = ['slots', 'locale', 'remote', 'remote.pluginManager', 'remote.pluginMarket', 'remote.pluginRegistryProbe']
 
 function taskStorage(): TaskStorage | undefined {
   try {
