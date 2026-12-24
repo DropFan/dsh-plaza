@@ -131,7 +131,9 @@ export function buildAttention(
 
 function nextVersion(list: PluginVersionList): string | undefined {
   if (list.status !== 'listed') return undefined
-  return list.versions.find(version => version.bundle && version.incompatible === undefined)?.version
+  return list.versions.find(version =>
+    version.bundle && version.incompatible === undefined && version.deprecated === undefined && !version.prerelease,
+  )?.version
 }
 
 export async function readAttention(manager: AttentionRemote): Promise<AttentionReport | null> {

@@ -80,6 +80,29 @@ describe('readAttention', () => {
     expect(report?.items).toEqual([expect.objectContaining({ kind: 'update', name: 'updatable', version: '2.0.0' })])
   })
 
+  it('matches the official update candidate rules by skipping prerelease and deprecated versions', async () => {
+    const versionList: PluginVersionList = {
+      status: 'listed', installed: '1.0.0', registry: null, attempts: [], omitted: 0,
+      versions: [
+        { version: '2.0.0-rc.1', tags: ['next'], prerelease: true, bundle: true },
+        { version: '1.9.0', tags: [], prerelease: false, bundle: true, deprecated: 'broken' },
+        { version: '1.8.0', tags: ['latest'], prerelease: false, bundle: true },
+      ],
+    }
+    const manager = {
+      listBundles: vi.fn().mockResolvedValue({
+        ok: true, value: [{ ...baseBundle, name: 'updatable', update: 'registry' }],
+      }),
+      listPlugins: vi.fn().mockResolvedValue({ ok: true, value: [] }),
+      listVersions: vi.fn().mockResolvedValue({ ok: true, value: versionList }),
+    }
+
+    const report = await readAttention(manager as never)
+    expect(report?.items).toEqual([
+      expect.objectContaining({ kind: 'update', name: 'updatable', version: '1.8.0' }),
+    ])
+  })
+
   it('keeps other findings when part of the version checks fail or return no usable version', async () => {
     const manager = {
       listBundles: vi.fn().mockResolvedValue({
